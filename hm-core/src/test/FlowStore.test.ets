@@ -69,6 +69,17 @@ export default function flowStoreTest() {
       expect(store.nodeLookup.has('b')).assertFalse();
     });
 
+    it('updateNodeMeasured_ignores_degenerate_size', 0, () => {
+      const store = makeStore();
+      // A node clipped out of the viewport reports 0x0 via onAreaChange.
+      // The last good measurement must survive: fitView, MiniMap bounds and
+      // edge routing all drop zero-sized nodes (regression: real-device bug
+      // where a node dragged off-screen vanished from fitView).
+      store.updateNodeMeasured('a', 0, 0);
+      expect(store.nodeLookup.get('a')?.measured.width).assertEqual(100);
+      expect(store.nodeLookup.get('a')?.measured.height).assertEqual(40);
+    });
+
     it('applyNodeChanges_position', 0, () => {
       const store = makeStore();
       const change: NodePositionChange = {

@@ -162,3 +162,56 @@
    待整理入库为 `tools/parity-check/`）。
 3. ohosTest 真机 UI 用例：把手势仲裁、框选、重连等 parity 场景固化为
    `tools/device-test/parity_*.py`（断言 bounds 与截图 diff，替代人眼看图）。
+
+---
+
+## 七、测试补齐实施记录（2026-09-02）
+
+### 7.1 已完成 ✅
+
+- **黄金值对拍入库**：`tools/parity-check/`（gen_vectors.mjs 从原版 dist 采集
+  32 边路径 + 24 坐标变换向量 → golden.json 入库 → gen_golden_test.py 生成
+  `hm-core/src/test/GoldenParity.test.ets`，在真实 ArkTS 代码上逐字符断言
+  `d` 字符串、1e-9 断言数值）。跟踪新上游版本时重新生成即可。
+- **覆盖缺口用例**：新增 EdgeGeneral.test.ets（addEdge 去重/错误 006、
+  reconnectEdge 007/自定义 id、getEdgePosition 锚点与 008、isEdgeVisible、
+  内部节点几何）+ Connections.test.ets（getClosestHandle 最近/越界/跳过起点/
+  同距优先对侧/跳过不可连、getHandle Strict/Loose/绝对坐标、isConnectionValid
+  三态、connection map 比对与 diff、getConnectionStatus）+ Transform.test.ets
+  追加（per-side padding、clampPosition、重叠面积、areSetsEqual、
+  nodeHasDimensions）。edgeGeneral 47%→94%+，connections 72%→88%+。
+- **真机 parity 断言脚本**（tools/device-test/parity_*.py，uitest 布局树
+  bounds 断言 + 截图留档，全自动）：
+  - parity_node_drag.py：拖节点只动该节点 ✅
+  - parity_box_selection.py：框选带出选中计数 ✅
+  - parity_zoom_controls.py：Controls 缩放与复原 ✅
+  - parity_fitview.py：画布平移后 fitView 找回全部节点 ✅
+- **默认值对齐（§6.1 提前完成）**：connectionRadius 24→20、
+  elevateEdgesOnSelect false→true、setCenter 默认 zoom→maxZoom
+  （minWidth/minHeight 10 经核实与原版 NodeResizeControl 一致，不改）。
+- **指标**：单测 94→175（hm-core），三模块 177 全绿；行覆盖 84.6%→89.5%，
+  函数 73.4%→79.0%，分支 61.0%→71.0%（剩余 0% 文件均为纯类型声明）。
+- **真机 bug 修复**：`updateNodeMeasured` + `NodeWrapper.onAreaChange` 增加
+  0 尺寸防护——ArkUI 对被裁剪出视口的组件上报 0 面积，原实现会把 measured
+  清零导致 fitView/MiniMap/边路由丢节点（原版 DOM ResizeObserver 无此问题，
+  属平台差异适配），附回归单测。
+
+### 7.2 新发现 bug：autoPan 拖拽后 fitView 渲染不更新 🔴
+
+- **现象**：把节点向屏幕边缘拖动触发 autoPan 后点「适」，store 视口已更新为
+  正确的 fitView 结果，但画布渲染仍停留在拖拽时的旧变换，被拖节点不回屏
+  （MiniMap 读 store 正常显示其位置）。
+- **已排除**：fitView 计算（日志确认输入输出正确）、节点 hidden、
+  measured 损坏（0 尺寸防护后日志无 0x0）、虚拟化（onlyRenderVisibleElements
+  = false 时 visibleNodes 恒返回全量）、手势双重平移（画布 pan 对节点起点
+  REJECT）。
+- **复现**：fresh_start → drag_text('Input', -320, -220, velocity=300) →
+  tap '适'。日志证据：.device-test/diag-log3/（fitView 输出视口
+  (311.7,220.3,1.035) 可容纳节点，截图渲染仍是拖拽时旧变换）。
+- **怀疑方向**：ViewportComponent 的 `.offset()`/.scale() 对
+  `store.viewport`（@ObservedV2 嵌套 @Trace）在 begin/endViewportChange
+  事务中的刷新时机；或 autoPan 的 16ms setInterval 高频写入与渲染合帧的
+  竞争。下一步：在 ViewportComponent 上加 @Monitor('store.viewport.x'...)
+  （Background.ets 已有同款写法）强制刷新，或把 offset/scale 改为
+  @Computed 中转。
+- **规避**：parity_fitview.py 目前用画布平移场景（不触发 autoPan）。

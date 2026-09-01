@@ -195,10 +195,12 @@ export struct NodeWrapper {
     .width(this.wrapperWidth())
     .height(this.wrapperHeight())
     .onAreaChange((_old: Area, area: Area) => {
-      if (this.node !== undefined) {
-        this.store.updateNodeMeasured(
-          this.node.id, area.width as number, area.height as number,
-        );
+      const width = area.width as number;
+      const height = area.height as number;
+      // Skip degenerate reports (fully clipped node) so the last good
+      // measurement survives; see FlowStore.updateNodeMeasured.
+      if (this.node !== undefined && width > 0 && height > 0) {
+        this.store.updateNodeMeasured(this.node.id, width, height);
       }
     })
     .focusable(this.store.keyboardAccessible && (this.node?.focusable ?? true))

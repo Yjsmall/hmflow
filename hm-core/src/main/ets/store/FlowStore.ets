@@ -144,7 +144,7 @@ export class FlowStore {
   snapToGrid: boolean = false;
   snapGrid: SnapGrid = { x: 15, y: 15 };
   elevateNodesOnSelect: boolean = true;
-  @Trace elevateEdgesOnSelect: boolean = false;
+  @Trace elevateEdgesOnSelect: boolean = true;
   autoPanOnNodeDrag: boolean = true;
   autoPanOnSelection: boolean = true;
   autoPanSpeed: number = 15;
@@ -160,8 +160,8 @@ export class FlowStore {
   connectionMode: ConnectionMode = ConnectionMode.Strict;
   /** Allow tap-source then tap-target connection creation. */
   connectOnClick: boolean = true;
-  /** Hit radius for connection targets in flow units; touch-friendly default. */
-  connectionRadius: number = 24;
+  /** Hit radius for connection targets in flow units; React Flow default is 20. */
+  connectionRadius: number = 20;
   /** Run fitView once the canvas has been measured for the first time. */
   fitViewOnInit: boolean = false;
   private fitViewDone: boolean = false;
@@ -585,6 +585,13 @@ export class FlowStore {
     if (node === undefined) {
       return;
     }
+    // ArkUI reports a 0x0 area for components clipped out of the viewport
+    // (the DOM ResizeObserver of the original keeps reporting layout size).
+    // Never regress to a degenerate measurement: fitView, MiniMap bounds and
+    // edge routing would all drop the node.
+    if (width <= 0 || height <= 0) {
+      return;
+    }
     if (node.measured.width === width && node.measured.height === height) {
       return;
     }
@@ -747,12 +754,12 @@ export class FlowStore {
     }
   }
 
-  /** Centers a flow-space point in the canvas, optionally changing zoom. */
+  /** Centers a flow-space point in the canvas; zoom defaults to maxZoom like React Flow. */
   setCenter(x: number, y: number, options?: SetCenterOptions): boolean {
     if (this.width <= 0 || this.height <= 0) {
       return false;
     }
-    const zoom = clamp(options?.zoom ?? this.viewport.zoom, this.minZoom, this.maxZoom);
+    const zoom = clamp(options?.zoom ?? this.maxZoom, this.minZoom, this.maxZoom);
     this.setTransform({
       x: this.width / 2 - x * zoom,
       y: this.height / 2 - y * zoom,

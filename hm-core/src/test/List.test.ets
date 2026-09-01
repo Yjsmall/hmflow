@@ -7,6 +7,9 @@ import miniMapTest from './MiniMap.test';
 import resizeTest from './Resize.test';
 import subflowTest from './Subflow.test';
 import edgeHitTestTest from './EdgeHitTest.test';
+import goldenParityTest from './GoldenParity.test';
+import edgeGeneralTest from './EdgeGeneral.test';
+import connectionsTest from './Connections.test';
 
 export default function testsuite() {
   transformTest();
@@ -18,4 +21,7 @@ export default function testsuite() {
   resizeTest();
   subflowTest();
   edgeHitTestTest();
+  goldenParityTest();
+  edgeGeneralTest();
+  connectionsTest();
 }
