@@ -1,0 +1,11 @@
+{
+  "name": "hm-flow",
+  "version": "1.0.0",
+  "description": "ArkUI components of HmFlow, a React Flow port for HarmonyOS.",
+  "main": "Index.ets",
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "hm-core": "file:../hm-core"
+  }
+}

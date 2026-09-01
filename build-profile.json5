@@ -1,0 +1,53 @@
+{
+  "app": {
+    // signingConfigs 故意为空：签名属于本机配置，不入库。
+    // 本机调试构建前执行 `bash tools/signing/apply-local-signing.sh` 注入；
+    // 或在 DevEco Studio 中开启自动签名（会重写本文件，勿提交该改动，
+    // apply 脚本已设置 skip-worktree 保护）。
+    "signingConfigs": [],
+    "products": [
+      {
+        "name": "default",
+        "targetSdkVersion": "26.0.0",
+        "compatibleSdkVersion": "6.1.1(24)",
+        "runtimeOS": "HarmonyOS",
+        "buildOption": {
+          "strictMode": {
+            "caseSensitiveCheck": true,
+            "useNormalizedOHMUrl": true
+          }
+        }
+      }
+    ],
+    "buildModeSet": [
+      {
+        "name": "debug",
+      },
+      {
+        "name": "release"
+      }
+    ]
+  },
+  "modules": [
+    {
+      "name": "entry",
+      "srcPath": "./entry",
+      "targets": [
+        {
+          "name": "default",
+          "applyToProducts": [
+            "default"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "hm_core",
+      "srcPath": "./hm-core"
+    },
+    {
+      "name": "hm_flow",
+      "srcPath": "./hm-flow"
+    }
+  ]
+}

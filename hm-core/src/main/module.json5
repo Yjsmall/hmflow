@@ -1,0 +1,10 @@
+{
+  "module": {
+    "name": "hm_core",
+    "type": "har",
+    "deviceTypes": [
+      "phone",
+      "tablet"
+    ]
+  }
+}

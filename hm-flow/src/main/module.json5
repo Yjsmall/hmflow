@@ -1,0 +1,10 @@
+{
+  "module": {
+    "name": "hm_flow",
+    "type": "har",
+    "deviceTypes": [
+      "phone",
+      "tablet"
+    ]
+  }
+}

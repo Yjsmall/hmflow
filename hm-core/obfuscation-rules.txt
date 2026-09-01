@@ -1,0 +1,11 @@
+# Define project specific obfuscation rules here.
+# For more details, see: https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkguard
+
+# Obfuscation is disabled for hm-core in build-profile.json5 (enable: false).
+# Keep public API names stable for consumers of this HAR.
+-keep-property-name
+id
+position
+data
+source
+target

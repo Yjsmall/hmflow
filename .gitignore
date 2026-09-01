@@ -1,0 +1,42 @@
+# ---- hvigor / DevEco 构建产物 ----
+/node_modules
+/oh_modules
+**/oh_modules
+/local.properties
+**/build
+/.hvigor
+**/.hvigor
+/.preview
+**/.preview
+/.appanalyzer
+**/.test
+
+# ---- 真机测试产物（截图、布局树、日志） ----
+/.device-test
+
+# ---- 签名与机密 ----
+# 本机调试签名配置不入库；入库版 build-profile.json5 无 signingConfigs。
+# 恢复本机签名：bash tools/signing/apply-local-signing.sh
+tools/signing/build-profile.signed.local.json5
+
+# ---- 原生 / C++ 模板残留 ----
+.cxx
+/.clangd
+/.clang-format
+/.clang-tidy
+**/.clangd
+
+# ---- IDE ----
+/.idea
+**/.idea
+
+# ---- 虚拟环境（tools/device-test） ----
+**/.venv
+
+# ---- macOS ----
+.DS_Store
+**/.DS_Store
+
+# ---- 构建产物双保险 ----
+*.hap
+*.hsp

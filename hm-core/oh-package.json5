@@ -1,0 +1,9 @@
+{
+  "name": "hm-core",
+  "version": "1.0.0",
+  "description": "Framework-agnostic core logic of HmFlow, ported from @xyflow/system.",
+  "main": "Index.ets",
+  "author": "",
+  "license": "MIT",
+  "dependencies": {}
+}
