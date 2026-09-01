@@ -87,3 +87,78 @@
 5. **MiniMap 真机交互**：点击/拖动已通过编译与纯坐标单测，仍需在真机确认其手势是否完全阻断底层画布 PanGesture。
 6. **autoPan 真机验证**：reconnect 已完成真机回归；定时器驱动的持续平移仍需长时间拖动测试帧率。
 7. **NodeResizer / Toolbar 边界验证**：基础触摸命中与浮层已完成真机回归；仍需覆盖极限 zoom 和系统字体缩放布局。
+
+---
+
+## 六、100% 等价路线图（2026-09-02 审查产出）
+
+> 三项工程基线已完成：git 仓库（签名口令隔离）、hm-flow 测试链路修复
+> （`hvigorw test` 三模块 96 用例全绿）、真机部署验证（.device-test/post-git-baseline）。
+> 本节按优先级列出与 reactflow 原版（packages/system + packages/react）的剩余差距，
+> 完成即达成"组件级 100% 等价"。对拍基准一律取自 `reactflow/packages/*/dist/esm` 黄金值。
+
+### 6.1 默认值对齐（半天，等价性 bug）
+
+| 项 | 现值 | 原版值 | 位置 |
+|---|---|---|---|
+| connectionRadius | 24 | 20 | hm-core FlowStore.ets:164 |
+| elevateEdgesOnSelect | false | true | hm-core FlowStore.ets:147 |
+| resize minWidth/minHeight | 10 | 0 | hm-core utils/resize.ets:63-66 |
+| setCenter 默认 zoom | 当前 zoom | maxZoom | hm-core FlowStore.ets:751 |
+
+- 同步把 constants.ts 的 16 条 errorMessages 补齐为常量表（现仅内联 3 条）。
+
+### 6.2 高影响功能缺口（每项含单测 + 真机回归）
+
+1. **translateExtent（视口边界约束）🔴**：panBy/setTransform 无边界检查
+   （对照 XYPanZoom.ts:233-246 setViewportConstrained）。补 `translateExtent`
+   参数 + panBy 返回 `boolean`（被约束拒绝时 false），autoPan 依赖该返回值。
+2. **内置节点类型 input/output/group 🔴**：DefaultNode.ets 仅 default 单把手双侧；
+   对照 react/src/components/Nodes/{InputNode,OutputNode,GroupNode}.tsx。
+3. **多选拖动组内几何一致性 🟡**：以首个选中节点计算统一 snap 偏移与整体
+   extent 修正（对照 XYDrag.ts:176-190、xydrag/utils.ts:130 calculateSnapOffset），
+   现逐节点独立 clamp 会破坏组内相对位置。
+4. **resize 子节点补偿 + extent:parent 约束 🔴**：top/left 缩放时补偿子节点
+   绝对位置（对照 XYResizer.ts:194-215），父容器缩放子节点不漂移。
+5. **拖拽过程实时受控变更 🔴**：对齐原版 updateNodePositions 逐帧
+   triggerNodeChanges 语义（现仅 dragStop 提交一次），受控宿主可做拖拽联动。
+6. **autoPanOnConnect 🟡**：连线拖至边缘自动滚屏（对照 XYHandle.ts:81-89）。
+7. **connectionDragThreshold / nodeDragThreshold 🟡**：现为 PanGesture distance:1
+   写死（NodeWrapper.ets:215），补阈值参数区分 tap 与 drag。
+8. **onPaneClick / onNodeClick / onEdgeClick 🟡**：per-element 点击回调整体缺失。
+9. **EdgeMarker 字符串形式 🟡**：`markerEnd: 'arrow'` 快捷写法 + markerUnits/orient。
+10. **isInputDOMNode 🟡**：蓝牙键盘在输入框聚焦时屏蔽 Delete 删除与方向键移动。
+11. **selectNodesOnDrag=false 分支 🟡**：拖拽前清空选中（XYDrag.ts:275-280）。
+12. **onSelectionDragStart/Stop 回调 🟡**（对照 NodesSelection 语义）。
+
+### 6.3 API 面补齐（目标：宿主当组件用，不改源码即可定制）
+
+1. **回调/配置 props**：defaultEdgeOptions、connectionLineType/LineStyle、
+   fitViewOptions（含 padding/nodes）、nodeOrigin、defaultViewport、
+   deleteKeyCode/multiSelectionKeyCode 键位配置、Background gap [x,y] 元组与 bgColor。
+2. **MiniMap 可配**：nodeColor/strokeColor 回调、maskColor、zoomable、位置 prop
+   （现写死右下角，对照 HmFlow.ets:257-260）。
+3. **Controls/Panel 位置与自定义**：orientation/position prop、多 Panel 并存。
+4. **工具函数导出**：getIncomers/getOutgoers（返回节点对象，非仅 id）、
+   isNode/isEdge 类型守卫、getBezierEdgeCenter、EdgeText 组件导出。
+5. **A11y**：AriaLabelConfig 可配置 + 状态变化 liveBroadcast（对照
+   A11yDescriptions），替换硬编码中文标签。
+
+### 6.4 架构对齐（配合"当组件用"的目标）
+
+1. **FlowStore 拆分（1594 行 → 按原版职责域）**：connection / viewport /
+   selection / drag 四个行为域拆为协作类，FlowStore 保持为门面（对外 API 不变，
+   宿主无感）。对齐原版 store + XYDrag/XYHandle/XYPanZoom/XYResizer 的分界。
+2. **主题常量集中**：#1a73e8×11、24×11、键码 23/62/66 等抽到
+   `hm-flow/src/main/ets/theme.ets`，与 constants.ts 对齐命名。
+3. **错误回调透出**：FlowStore.onError 以 @Event 暴露到 HmFlow props。
+
+### 6.5 测试补齐（对齐"黄金值对拍 + 分层"策略）
+
+1. hm-core：edgeGeneral（覆盖 47%）/ connections（72%）/ transform parsePaddings
+   分支补用例；默认值修正后同步更新断言。
+2. 黄金值对拍沉淀：`tools/golden/` 存放 reactflow dist 生成的 JSON 向量 +
+   读取用例（审查会话已验证 310 项全过的方案，脚本在 /tmp/compare_arkts.py，
+   待整理入库为 `tools/parity-check/`）。
+3. ohosTest 真机 UI 用例：把手势仲裁、框选、重连等 parity 场景固化为
+   `tools/device-test/parity_*.py`（断言 bounds 与截图 diff，替代人眼看图）。
