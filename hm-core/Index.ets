@@ -67,7 +67,7 @@ export {
 } from './src/main/ets/utils/drag';
 
 export {
-  getOutgoerIds, getIncomerIds, getNodePositionWithOrigin,
+  getOutgoerIds, getIncomerIds, getOutgoers, getIncomers, getNodePositionWithOrigin,
   getInternalNodesBounds, getNodesInside, getConnectedEdges, getFitViewNodes,
   calcFitViewport, updateAbsolutePositions, calculateNodePosition, NodePositionResult,
   ExpandParentResult, expandParentForNode,
@@ -80,7 +80,9 @@ export {
   getEdgeId, addEdge, reconnectEdge,
 } from './src/main/ets/utils/edges/edgeGeneral';
 
-export { GetBezierPathParams, getBezierPath } from './src/main/ets/utils/edges/bezier';
+export {
+  BezierCenterParams, GetBezierPathParams, getBezierEdgeCenter, getBezierPath,
+} from './src/main/ets/utils/edges/bezier';
 export {
   GetSimpleBezierPathParams, getSimpleBezierPath,
 } from './src/main/ets/utils/edges/simplebezier';
@@ -107,6 +109,8 @@ export {
   defaultDeleteKeyCode, defaultMultiSelectionKeyCode,
   matchesFlowKeyCode, isFlowActivationKey,
 } from './src/main/ets/utils/keyboard';
+
+export { isNode, isEdge } from './src/main/ets/utils/elements';
 
 export {
   MiniMapTransform, getViewportRect, getMiniMapTransform,

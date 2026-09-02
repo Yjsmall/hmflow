@@ -11,6 +11,7 @@ import goldenParityTest from './GoldenParity.test';
 import edgeGeneralTest from './EdgeGeneral.test';
 import connectionsTest from './Connections.test';
 import coreBoundaryTest from './CoreBoundary.test';
+import publicUtilsTest from './PublicUtils.test';
 
 export default function testsuite() {
   transformTest();
@@ -26,4 +27,5 @@ export default function testsuite() {
   edgeGeneralTest();
   connectionsTest();
   coreBoundaryTest();
+  publicUtilsTest();
 }

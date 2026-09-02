@@ -50,7 +50,7 @@
 - 动画边 label / marker 渲染、自定义边 data 刷新、重叠边按 zIndex 与渲染顺序命中
 - 真机验证：节点与父子拖拽、框选、连线、边点选/重连、NodeResizer、Controls 锁定
 - 键盘操作与 ArkUI 无障碍标签
-- hm-core 200 个 Local Test 声明，覆盖原版 JS dist 数值对拍、嵌套坐标、
+- hm-core 204 个 Local Test 声明，覆盖原版 JS dist 数值对拍、嵌套坐标、
   controlled 隔离、递归删除、边路径命中和拖拽/缩放几何；当前环境均已通过测试源码编译
 
 ---
@@ -152,8 +152,8 @@
 2. **MiniMap 可配**：nodeColor/strokeColor 回调、maskColor、zoomable、位置 prop
    （现写死右下角，对照 HmFlow.ets:257-260）。
 3. **Controls/Panel 位置与自定义**：orientation/position prop、多 Panel 并存。
-4. **工具函数导出**：getIncomers/getOutgoers（返回节点对象，非仅 id）、
-   isNode/isEdge 类型守卫、getBezierEdgeCenter、EdgeText 组件导出。
+4. **工具函数导出 ✅**：getIncomers/getOutgoers（返回节点对象，非仅 id）、
+   isNode/isEdge 运行时判别、getBezierEdgeCenter、EdgeText 组件均已导出。
 5. **A11y**：AriaLabelConfig 可配置 + 状态变化 liveBroadcast（对照
    A11yDescriptions），替换硬编码中文标签。
 
@@ -235,7 +235,7 @@
   在切换和销毁时解绑组件回调。
 - GraphView/NodeWrapper 只负责 ArkUI 事件适配，手势状态机和 timer 生命周期可在
   本地 Hypium 测试中确定性驱动。
-- 当前共有 hm-core 200、hm-flow 23、entry 1 个 Local Test 声明（合计 224）；
+- 当前共有 hm-core 204、hm-flow 23、entry 1 个 Local Test 声明（合计 228）；
   三模块测试源码均通过 UnitTestArkTS。官方 Local Test 命令应使用
   `-p module=hm_flow`，不能带
   `@default`。当前 HarmonyOS 26.0.0 Linux Previewer 明确报告

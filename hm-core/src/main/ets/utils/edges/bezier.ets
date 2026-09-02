@@ -28,7 +28,7 @@ interface ControlPoint {
   y: number;
 }
 
-interface BezierCenterParams {
+export interface BezierCenterParams {
   sourceX: number;
   sourceY: number;
   targetX: number;
@@ -39,7 +39,7 @@ interface BezierCenterParams {
   targetControlY: number;
 }
 
-function getBezierEdgeCenter(params: BezierCenterParams): EdgePathResult {
+export function getBezierEdgeCenter(params: BezierCenterParams): EdgePathResult {
   /*
    * cubic bezier t=0.5 mid point, not the actual mid point, but easy to calculate
    * https://stackoverflow.com/questions/67516101

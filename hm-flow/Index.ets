@@ -16,6 +16,7 @@ export {
   EdgeRenderer, EdgeItemRenderer,
 } from './src/main/ets/components/EdgeRenderer';
 export { FlowPath } from './src/main/ets/components/FlowPath';
+export { EdgeText } from './src/main/ets/components/EdgeText';
 export { ConnectionLineComponent } from './src/main/ets/components/ConnectionLineComponent';
 export { Background, BackgroundVariant } from './src/main/ets/components/Background';
 export { MiniMap } from './src/main/ets/components/MiniMap';

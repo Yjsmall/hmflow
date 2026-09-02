@@ -42,6 +42,36 @@ export function getIncomerIds(nodeId: string, edges: FlowEdge<FlowEdgeData>[]): 
   return incomerIds;
 }
 
+/** Returns nodes connected from `node`, preserving the input node order. */
+export function getOutgoers<N extends FlowNodeData, E extends FlowEdgeData>(
+  node: FlowNode<N>,
+  nodes: FlowNode<N>[],
+  edges: FlowEdge<E>[],
+): FlowNode<N>[] {
+  const ids = new Set<string>();
+  edges.forEach((edge: FlowEdge<E>) => {
+    if (edge.source === node.id) {
+      ids.add(edge.target);
+    }
+  });
+  return nodes.filter((candidate: FlowNode<N>) => ids.has(candidate.id));
+}
+
+/** Returns nodes connected into `node`, preserving the input node order. */
+export function getIncomers<N extends FlowNodeData, E extends FlowEdgeData>(
+  node: FlowNode<N>,
+  nodes: FlowNode<N>[],
+  edges: FlowEdge<E>[],
+): FlowNode<N>[] {
+  const ids = new Set<string>();
+  edges.forEach((edge: FlowEdge<E>) => {
+    if (edge.target === node.id) {
+      ids.add(edge.source);
+    }
+  });
+  return nodes.filter((candidate: FlowNode<N>) => ids.has(candidate.id));
+}
+
 /** Node position adjusted by its origin (top-left based). */
 export function getNodePositionWithOrigin(
   node: InternalNode,

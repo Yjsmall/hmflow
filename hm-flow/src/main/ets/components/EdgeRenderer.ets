@@ -3,6 +3,7 @@ import {
   HandleType, isFlowActivationKey, MarkerType, XYPosition,
 } from 'hm-core';
 import { ConnectionDragController } from '../controllers/ConnectionDragController';
+import { EdgeText } from './EdgeText';
 
 function markerRenderKey(marker: EdgeMarker | undefined): string {
   if (marker === undefined) {
@@ -255,20 +256,12 @@ export struct EdgeItemRenderer {
         }
 
         if (item.label !== undefined && item.label.length > 0) {
-          Text(item.label)
-            .fontSize(item.labelStyle?.fontSize ?? 10)
-            .fontColor(item.labelStyle?.fontColor ?? '#333333')
-            .backgroundColor(item.labelStyle?.backgroundColor ?? '#ffffff')
-            .padding({
-              left: item.labelStyle?.paddingHorizontal ?? 4,
-              right: item.labelStyle?.paddingHorizontal ?? 4,
-              top: item.labelStyle?.paddingVertical ?? 2,
-              bottom: item.labelStyle?.paddingVertical ?? 2,
-            })
-            .borderRadius(item.labelStyle?.borderRadius ?? 2)
-            .position({ x: item.labelX, y: item.labelY })
-            .translate({ x: '-50%', y: '-50%' })
-            .hitTestBehavior(HitTestMode.None)
+          EdgeText({
+            text: item.label,
+            x: item.labelX,
+            y: item.labelY,
+            labelStyle: item.labelStyle,
+          })
         }
       }
 

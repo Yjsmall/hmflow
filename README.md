@@ -377,6 +377,9 @@ const deleted = store.deleteElements({ nodeIds: ['node-1'] });
 `updateNodeData/updateEdgeData`、`getZoom/zoomTo`、
 `screenToFlowPosition/flowToScreenPosition` 等接口。
 
+`hm-core` 同时导出 `getIncomers/getOutgoers`、`isNode/isEdge`、
+`getBezierEdgeCenter` 等纯函数；`hm-flow` 导出可独立复用的 `EdgeText` 边标签组件。
+
 ## FlowPanel 与 ViewportPortal
 
 ArkUI 自带组件占用了 `Panel` 名称，因此 React Flow 的 Panel 对应组件命名为
