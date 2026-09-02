@@ -131,10 +131,10 @@ struct EdgeReconnectHandle {
       .backgroundColor('#ffffff')
       .border({ width: 2, color: '#1a73e8' })
       .responseRegion({
-        x: -this.radius,
-        y: -this.radius,
-        width: this.radius * 4,
-        height: this.radius * 4,
+        x: (this.radius * 2 - 48 / this.store.renderTransform.zoom) / 2,
+        y: (this.radius * 2 - 48 / this.store.renderTransform.zoom) / 2,
+        width: 48 / this.store.renderTransform.zoom,
+        height: 48 / this.store.renderTransform.zoom,
       })
       .priorityGesture(
         PanGesture({ fingers: 1, distance: this.store.connectionDragThreshold })

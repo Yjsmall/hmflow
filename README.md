@@ -50,7 +50,7 @@ interface MyNodeData extends FlowNodeData {
 
 ## 已实现的交互
 
-- **平移缩放**：画布 `PanGesture` + `PinchGesture`（缩放不动点公式与 d3-zoom 一致）；`store.zoomIn/zoomOut/fitView`
+- **平移缩放**：画布 `PanGesture` + `PinchGesture`，并支持平板触控板双指平移/捏合、鼠标滚轮缩放和空白画布双击缩放；缩放不动点公式与 d3-zoom 一致
 - **节点拖拽**：屏幕位移 ÷ zoom 换算 flow 坐标；拖拽结束通过 `onNodesChange` 回调宿主
 - **嵌套子流程**：`parentId` 支持任意深度父子坐标；子节点 `position` 相对父节点，渲染、拖拽、边、fitView 与 MiniMap 统一使用绝对坐标
 - **连线**：从 handle 拖出连线（蓝色=有效，红色=无效，灰色=未定），松手命中后触发 `onConnect`
@@ -74,7 +74,7 @@ interface MyNodeData extends FlowNodeData {
 - **Controls**：缩放、fitView、全局交互锁定控制面板
 - **MiniMap**：右下角节点缩略图和主视口框；支持点按定位、拖动平移
 - **Overlay**：FlowPanel 渲染屏幕空间内容，ViewportPortal 渲染随视口变换的内容
-- **键盘与无障碍**：方向键移动、Delete/Backspace 删除、Enter/空格选择及读屏标签
+- **键盘与无障碍**：方向键移动、Shift+方向键快速移动、Delete/Backspace 删除、`+`/`-` 缩放、`0` 适应视图、Escape 取消，以及 Enter/空格选择和读屏标签
 - **视口 API**：`getViewport()` / `setCenter()` / `fitBounds()` / `panBy()`
 - **实例 API**：节点/边查询更新、交集/边界/连接查询、删除及 `toObject()`
 
@@ -261,6 +261,25 @@ HmFlow({
 - **状态管理**：`@ObservedV2` + `@Trace` 属性级刷新，拖单个节点不会整表重建；`nodeLookup` 等 Map 结构用 `lookupVersion` 计数手动失效 `@Computed`。
 
 ## 交互与背景配置
+
+平板默认启用触控板和鼠标输入。轴事件使用 API 22 已提供的
+`AxisType`，不依赖 API 26 专属接口：
+
+```ets
+import { PanOnScrollMode } from 'hm-core';
+
+HmFlow({
+  panOnTrackpad: true,
+  zoomOnTrackpadPinch: true,
+  zoomOnScroll: true,
+  zoomOnDoubleClick: true,
+  panOnScrollMode: PanOnScrollMode.Free,
+  panOnScrollSpeed: 0.5,
+  wheelZoomSpeed: 0.002,
+  keyboardMoveStep: 5,
+  keyboardFastMoveMultiplier: 4,
+})
+```
 
 ```ets
 HmFlow({

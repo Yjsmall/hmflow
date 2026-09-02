@@ -1,13 +1,16 @@
 import { describe, expect, it } from '@ohos/hypium';
 import {
   FlowNode, FlowNodeData, FlowStore, NodeChange, NodeChangeType,
-  HandleType, NodePositionChange, Position, SelectionMode,
+  HandleType, NodePositionChange, PanOnScrollMode, Position, SelectionMode,
 } from 'hm-core';
 import { AutoPanController } from '../main/ets/controllers/AutoPanController';
 import { CanvasGestureController } from '../main/ets/controllers/CanvasGestureController';
 import { ConnectionDragController } from '../main/ets/controllers/ConnectionDragController';
 import { FrameScheduler } from '../main/ets/controllers/FrameScheduler';
 import { NodeDragController } from '../main/ets/controllers/NodeDragController';
+import {
+  ViewportAxisInput, ViewportInputController, ViewportInputOptions,
+} from '../main/ets/controllers/ViewportInputController';
 
 interface TestNodeData extends FlowNodeData {
   label: string;
@@ -131,6 +134,127 @@ export default function gestureControllersTest() {
       controller.cancelPan();
       expect(store.userSelectionRect).assertUndefined();
       expect(store.getSelection().nodes.length).assertEqual(0);
+    });
+
+    it('canvas_controller_preserves_selection_when_drag_never_moves', 0, () => {
+      const store = makeStore();
+      const controller = new CanvasGestureController(store, new TestFrameScheduler());
+
+      controller.startPan({ x: 150, y: 100 }, true);
+      controller.cancelPan();
+
+      expect(store.userSelectionRect).assertUndefined();
+      expect(store.getSelection().nodes.length).assertEqual(2);
+    });
+
+    it('viewport_axis_pans_trackpad_in_one_lifecycle', 0, () => {
+      const store = makeStore();
+      const controller = new ViewportInputController(store);
+      const options = new ViewportInputOptions();
+      options.panOnScrollSpeed = 0.5;
+      controller.setOptions(options);
+      let starts = 0;
+      let moves = 0;
+      let ends = 0;
+      store.onMoveStart = () => starts++;
+      store.onMove = () => moves++;
+      store.onMoveEnd = () => ends++;
+
+      controller.begin();
+      const first = new ViewportAxisInput();
+      first.horizontal = 10;
+      first.vertical = -20;
+      expect(controller.update(first)).assertTrue();
+      const second = new ViewportAxisInput();
+      second.vertical = 6;
+      expect(controller.update(second)).assertTrue();
+      controller.end();
+
+      expect(store.viewport.x).assertClose(-5, 1e-9);
+      expect(store.viewport.y).assertClose(7, 1e-9);
+      expect(starts).assertEqual(1);
+      expect(moves).assertEqual(2);
+      expect(ends).assertEqual(1);
+    });
+
+    it('viewport_axis_honors_pan_mode_and_shift_mapping', 0, () => {
+      const store = makeStore();
+      const controller = new ViewportInputController(store);
+      const options = new ViewportInputOptions();
+      options.panOnScrollMode = PanOnScrollMode.Horizontal;
+      options.panOnScrollSpeed = 1;
+      controller.setOptions(options);
+
+      controller.begin();
+      const input = new ViewportAxisInput();
+      input.vertical = 12;
+      input.shiftKey = true;
+      expect(controller.update(input)).assertTrue();
+      controller.end();
+
+      expect(store.viewport.x).assertEqual(-12);
+      expect(store.viewport.y).assertEqual(0);
+    });
+
+    it('viewport_axis_zooms_mouse_wheel_around_pointer', 0, () => {
+      const store = makeStore();
+      store.maxZoom = 4;
+      const controller = new ViewportInputController(store);
+      const input = new ViewportAxisInput();
+      input.pointer = { x: 100, y: 80 };
+      input.vertical = -100;
+      input.isMouseWheel = true;
+
+      controller.begin();
+      expect(controller.update(input)).assertTrue();
+      controller.end();
+
+      const expectedZoom = Math.pow(2, 0.2);
+      expect(store.viewport.zoom).assertClose(expectedZoom, 1e-9);
+      expect(store.viewport.x).assertClose(100 - 100 * expectedZoom, 1e-9);
+      expect(store.viewport.y).assertClose(80 - 80 * expectedZoom, 1e-9);
+    });
+
+    it('viewport_axis_uses_cumulative_touchpad_pinch_scale', 0, () => {
+      const store = makeStore();
+      store.maxZoom = 4;
+      const controller = new ViewportInputController(store);
+      controller.begin();
+      const first = new ViewportAxisInput();
+      first.pointer = { x: 150, y: 100 };
+      first.pinchScale = 1.25;
+      expect(controller.update(first)).assertTrue();
+      const second = new ViewportAxisInput();
+      second.pointer = { x: 150, y: 100 };
+      second.pinchScale = 1.5;
+      expect(controller.update(second)).assertTrue();
+      controller.end();
+
+      expect(store.viewport.zoom).assertClose(1.5, 1e-9);
+      expect(store.viewport.x).assertClose(-75, 1e-9);
+      expect(store.viewport.y).assertClose(-50, 1e-9);
+    });
+
+    it('viewport_axis_ignores_disabled_input_without_callbacks', 0, () => {
+      const store = makeStore();
+      const controller = new ViewportInputController(store);
+      const options = new ViewportInputOptions();
+      options.panOnTrackpad = false;
+      options.zoomOnScroll = false;
+      options.zoomOnTrackpadPinch = false;
+      controller.setOptions(options);
+      let starts = 0;
+      store.onMoveStart = () => starts++;
+      const input = new ViewportAxisInput();
+      input.vertical = 20;
+
+      controller.begin();
+      expect(controller.update(input)).assertFalse();
+      controller.end();
+
+      expect(store.viewport.x).assertEqual(0);
+      expect(store.viewport.y).assertEqual(0);
+      expect(starts).assertEqual(0);
     });
 
     it('node_drag_emits_controlled_changes_each_frame_and_on_stop', 0, () => {

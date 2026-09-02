@@ -9,8 +9,8 @@ export struct ControlButton {
 
   build() {
     Button(this.label)
-      .width(38)
-      .height(38)
+      .width(44)
+      .height(44)
       .fontSize(16)
       .fontColor('#333333')
       .backgroundColor('#ffffff')
@@ -85,7 +85,7 @@ export struct Controls {
         })
       }
     }
-    .width(38)
+    .width(44)
     .border({ width: 1, color: '#d7d7dc' })
     .borderRadius(6)
     .clip(true)

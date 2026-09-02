@@ -1,6 +1,7 @@
 import {
   defaultDeleteKeyCode, defaultMultiSelectionKeyCode, EdgePathItem, FlowKeyCode,
-  FlowStore, getEdgeAtPoint, InternalNode, Position, SelectionMode, XYPosition,
+  FlowStore, getEdgeAtPoint, InternalNode, PanOnScrollMode, Position,
+  SelectionMode, XYPosition,
 } from 'hm-core';
 import { ViewportComponent } from './ViewportComponent';
 import { Background, BackgroundVariant } from './Background';
@@ -9,6 +10,9 @@ import { CanvasGestureController } from '../controllers/CanvasGestureController'
 import {
   KeyboardController, KeyboardControllerOptions,
 } from '../controllers/KeyboardController';
+import {
+  ViewportAxisInput, ViewportInputController, ViewportInputOptions,
+} from '../controllers/ViewportInputController';
 
 /**
  * Measures the canvas, hosts the viewport and the canvas-level gestures.
@@ -37,8 +41,16 @@ export struct GraphView {
   @Param selectMode: boolean = false;
   @Param selectionMode: SelectionMode = SelectionMode.Partial;
   @Param keyboardMoveStep: number = 5;
+  @Param keyboardFastMoveMultiplier: number = 4;
   @Param deleteKeyCode: FlowKeyCode | undefined = defaultDeleteKeyCode();
   @Param multiSelectionKeyCode: FlowKeyCode | undefined = defaultMultiSelectionKeyCode();
+  @Param panOnTrackpad: boolean = true;
+  @Param zoomOnScroll: boolean = true;
+  @Param zoomOnTrackpadPinch: boolean = true;
+  @Param panOnScrollMode: PanOnScrollMode = PanOnScrollMode.Free;
+  @Param panOnScrollSpeed: number = 0.5;
+  @Param wheelZoomSpeed: number = 0.002;
+  @Param zoomOnDoubleClick: boolean = true;
   @Param showBackground: boolean = true;
   @Param backgroundVariant: BackgroundVariant = BackgroundVariant.Dots;
   @Param backgroundGap: number = 24;
@@ -48,6 +60,8 @@ export struct GraphView {
     new CanvasGestureController(new FlowStore());
   private keyboardController: KeyboardController =
     new KeyboardController(new FlowStore());
+  private viewportInputController: ViewportInputController =
+    new ViewportInputController(new FlowStore());
   private canvasWidth: number = 0;
   private canvasHeight: number = 0;
   private canvasGlobalX: number = 0;
@@ -57,12 +71,14 @@ export struct GraphView {
     this.gestureController.setStore(this.store);
     this.keyboardController.setStore(this.store);
     this.syncKeyboardOptions();
+    this.viewportInputController.setStore(this.store);
   }
 
   @Monitor('store')
   onStoreChange(): void {
     this.gestureController.setStore(this.store);
     this.keyboardController.setStore(this.store);
+    this.viewportInputController.setStore(this.store);
     if (this.canvasWidth > 0 && this.canvasHeight > 0) {
       this.store.updateDimensions(
         this.canvasWidth, this.canvasHeight, this.canvasGlobalX, this.canvasGlobalY,
@@ -73,9 +89,10 @@ export struct GraphView {
   aboutToDisappear(): void {
     this.gestureController.dispose();
     this.keyboardController.dispose();
+    this.viewportInputController.dispose();
   }
 
-  @Monitor('keyboardMoveStep', 'deleteKeyCode', 'multiSelectionKeyCode')
+  @Monitor('keyboardMoveStep', 'keyboardFastMoveMultiplier', 'deleteKeyCode', 'multiSelectionKeyCode')
   onKeyboardOptionsChange(): void {
     this.syncKeyboardOptions();
   }
@@ -83,6 +100,7 @@ export struct GraphView {
   private syncKeyboardOptions(): void {
     const options = new KeyboardControllerOptions();
     options.moveStep = this.keyboardMoveStep;
+    options.fastMoveMultiplier = this.keyboardFastMoveMultiplier;
     options.deleteKeyCode = this.deleteKeyCode;
     options.multiSelectionKeyCode = this.multiSelectionKeyCode;
     this.keyboardController.setOptions(options);
@@ -100,11 +118,79 @@ export struct GraphView {
     if (event === undefined) {
       return;
     }
+    const text = event.keyText;
+    const isDown = event.type === KeyType.Down;
+    if (isDown && (text === 'Escape' || text === 'Esc')) {
+      this.gestureController.cancelPan();
+      this.viewportInputController.end();
+      this.store.cancelConnection();
+      this.store.cancelSelection();
+      this.store.clearSelection();
+      event.stopPropagation();
+      return;
+    }
     if (this.keyboardController.handleKey(
-      event.keyCode, event.keyText, event.type === KeyType.Down,
+      event.keyCode, text, isDown, this.modifierActive(event, 'Shift'),
     )) {
       event.stopPropagation();
+      return;
     }
+    if (!isDown) {
+      return;
+    }
+    if (text === '+' || text === '=') {
+      this.store.zoomIn();
+      event.stopPropagation();
+      return;
+    }
+    if (text === '-' || text === '_') {
+      this.store.zoomOut();
+      event.stopPropagation();
+      return;
+    }
+    if (text === '0' && this.store.fitView()) {
+      event.stopPropagation();
+    }
+  }
+
+  private modifierActive(event: KeyEvent | AxisEvent, key: string): boolean {
+    return event.getModifierKeyState?.([key]) ?? false;
+  }
+
+  private viewportInputOptions(): ViewportInputOptions {
+    const options = new ViewportInputOptions();
+    options.panOnTrackpad = this.panOnTrackpad;
+    options.zoomOnScroll = this.zoomOnScroll;
+    options.zoomOnTrackpadPinch = this.zoomOnTrackpadPinch;
+    options.panOnScrollMode = this.panOnScrollMode;
+    options.panOnScrollSpeed = this.panOnScrollSpeed;
+    options.wheelZoomSpeed = this.wheelZoomSpeed;
+    return options;
+  }
+
+  private handleAxisEvent(event: AxisEvent): void {
+    if (event.action === AxisAction.BEGIN) {
+      this.viewportInputController.setOptions(this.viewportInputOptions());
+      this.viewportInputController.begin();
+      return;
+    }
+    if (event.action === AxisAction.END || event.action === AxisAction.CANCEL) {
+      this.viewportInputController.end();
+      return;
+    }
+    if (event.action !== AxisAction.UPDATE) {
+      return;
+    }
+    const input = new ViewportAxisInput();
+    input.pointer = { x: event.x, y: event.y };
+    input.horizontal = event.getHorizontalAxisValue();
+    input.vertical = event.getVerticalAxisValue();
+    input.isMouseWheel = event.scrollStep !== undefined;
+    input.shiftKey = this.modifierActive(event, 'Shift');
+    if (event.hasAxis(AxisType.PINCH_AXIS)) {
+      input.pinchScale = event.getPinchAxisScaleValue();
+    }
+    this.viewportInputController.update(input);
   }
 
   /**
@@ -146,6 +232,17 @@ export struct GraphView {
       return;
     }
     this.store.clickPane(point);
+  }
+
+  private handlePaneDoubleTap(event: GestureEvent): void {
+    if (!this.zoomOnDoubleClick || !this.store.interactive ||
+      event.fingerList.length === 0 || this.pointerHitsNode(event)) {
+      return;
+    }
+    const point = this.eventLocalPoint(event);
+    if (!this.pointerHitsEdge(point)) {
+      this.store.zoomBy(1.2, point);
+    }
   }
 
   build() {
@@ -210,6 +307,9 @@ export struct GraphView {
     .onKeyEvent((event?: KeyEvent) => {
       this.handleKeyEvent(event);
     })
+    .onAxisEvent((event: AxisEvent) => {
+      this.handleAxisEvent(event);
+    })
     .gesture(
       GestureGroup(
         GestureMode.Parallel,
@@ -246,10 +346,17 @@ export struct GraphView {
           .onActionCancel(() => {
             this.gestureController.endPinch();
           }),
-        TapGesture({ count: 1 })
-          .onAction((event: GestureEvent) => {
-            this.handlePaneTap(event);
-          }),
+        GestureGroup(
+          GestureMode.Exclusive,
+          TapGesture({ count: 2 })
+            .onAction((event: GestureEvent) => {
+              this.handlePaneDoubleTap(event);
+            }),
+          TapGesture({ count: 1 })
+            .onAction((event: GestureEvent) => {
+              this.handlePaneTap(event);
+            }),
+        ),
       )
     )
     .onGestureJudgeBegin((gestureInfo: GestureInfo, event: BaseGestureEvent) => {

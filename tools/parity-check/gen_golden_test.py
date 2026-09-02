@@ -120,5 +120,5 @@ w("  });")
 w("}")
 
 content = "\n".join(lines) + "\n"
-OUT.write_text(content)
+OUT.write_text(content, encoding="utf-8", newline="\n")
 print(f"wrote {OUT} ({len(lines)} lines, {len(d['edgeCases'])} edge + {len(d['transformCases'])} transform cases)")

@@ -9,7 +9,7 @@ import {
   OnNodesDelete, OnPaneClick, OnReconnect, OnReconnectEnd, OnReconnectStart,
   NodeOrigin, OnSelectionChange, OnSelectionDrag, OnSelectionEnd,
   ConnectionMode, CoordinateExtent, OnSelectionStart, Position, Rect, SelectionMode, SnapGrid,
-  Viewport, infiniteExtent,
+  PanOnScrollMode, Viewport, infiniteExtent,
 } from 'hm-core';
 import { GraphView } from './GraphView';
 import { MiniMap } from './MiniMap';
@@ -90,10 +90,18 @@ export struct HmFlow {
   @Param interactive: boolean = true;
   @Param keyboardAccessible: boolean = true;
   @Param keyboardMoveStep: number = 5;
+  @Param keyboardFastMoveMultiplier: number = 4;
   @Param deleteKeyCode: FlowKeyCode | undefined = defaultDeleteKeyCode();
   @Param multiSelectionKeyCode: FlowKeyCode | undefined = defaultMultiSelectionKeyCode();
   /** Set while a custom node editor has focus to suppress graph shortcuts. */
   @Param keyboardInputActive: boolean = false;
+  @Param panOnTrackpad: boolean = true;
+  @Param zoomOnScroll: boolean = true;
+  @Param zoomOnTrackpadPinch: boolean = true;
+  @Param panOnScrollMode: PanOnScrollMode = PanOnScrollMode.Free;
+  @Param panOnScrollSpeed: number = 0.5;
+  @Param wheelZoomSpeed: number = 0.002;
+  @Param zoomOnDoubleClick: boolean = true;
   @Param showNodeResizer: boolean = false;
   @Param nodeResizeMinWidth: number = 40;
   @Param nodeResizeMinHeight: number = 24;
@@ -307,8 +315,16 @@ export struct HmFlow {
         selectMode: this.selectMode,
         selectionMode: this.selectionMode,
         keyboardMoveStep: this.keyboardMoveStep,
+        keyboardFastMoveMultiplier: this.keyboardFastMoveMultiplier,
         deleteKeyCode: this.deleteKeyCode,
         multiSelectionKeyCode: this.multiSelectionKeyCode,
+        panOnTrackpad: this.panOnTrackpad,
+        zoomOnScroll: this.zoomOnScroll,
+        zoomOnTrackpadPinch: this.zoomOnTrackpadPinch,
+        panOnScrollMode: this.panOnScrollMode,
+        panOnScrollSpeed: this.panOnScrollSpeed,
+        wheelZoomSpeed: this.wheelZoomSpeed,
+        zoomOnDoubleClick: this.zoomOnDoubleClick,
         showBackground: this.showBackground,
         backgroundVariant: this.backgroundVariant,
         backgroundGap: this.backgroundGap,
@@ -349,7 +365,7 @@ export struct HmFlow {
         Controls({ store: this.store })
           .position({
             x: 12,
-            y: Math.max(this.store.height - 158 - this.controlsBottom, 0),
+            y: Math.max(this.store.height - 182 - this.controlsBottom, 0),
           })
       }
 

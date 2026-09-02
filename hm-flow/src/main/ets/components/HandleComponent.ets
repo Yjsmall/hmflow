@@ -263,12 +263,12 @@ export struct HandleComponent {
         this.handleKeyEvent(event);
       })
       .position({ x: this.boundsX(), y: this.boundsY() })
-      // enlarge the touch area for fingers (visual stays 10vp)
+      // Keep a 48vp screen-space target while the visual remains compact.
       .responseRegion({
-        x: -this.handleSize,
-        y: -this.handleSize,
-        width: this.handleSize * 3,
-        height: this.handleSize * 3,
+        x: (this.handleSize - 48 / this.store.renderTransform.zoom) / 2,
+        y: (this.handleSize - 48 / this.store.renderTransform.zoom) / 2,
+        width: 48 / this.store.renderTransform.zoom,
+        height: 48 / this.store.renderTransform.zoom,
       })
       // Handles must win against both the node drag and the ancestor canvas
       // pan gesture. With normal priority the canvas recognizer can claim the

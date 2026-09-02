@@ -103,10 +103,10 @@ struct NodeResizeHandle {
       })
       .borderRadius(2 / this.store.renderTransform.zoom)
       .responseRegion({
-        x: -this.handleSize(),
-        y: -this.handleSize(),
-        width: this.handleSize() * 3,
-        height: this.handleSize() * 3,
+        x: (this.handleSize() - 48 / this.store.renderTransform.zoom) / 2,
+        y: (this.handleSize() - 48 / this.store.renderTransform.zoom) / 2,
+        width: 48 / this.store.renderTransform.zoom,
+        height: 48 / this.store.renderTransform.zoom,
       })
       .priorityGesture(
         PanGesture({ fingers: 1, distance: 1 })

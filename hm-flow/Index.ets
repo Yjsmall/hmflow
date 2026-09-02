@@ -34,6 +34,9 @@ export { ViewportPortal } from './src/main/ets/components/ViewportPortal';
 export { FrameScheduler, IntervalFrameScheduler } from './src/main/ets/controllers/FrameScheduler';
 export { AutoPanController, OnAutoPan } from './src/main/ets/controllers/AutoPanController';
 export { CanvasGestureController } from './src/main/ets/controllers/CanvasGestureController';
+export {
+  ViewportAxisInput, ViewportInputController, ViewportInputOptions,
+} from './src/main/ets/controllers/ViewportInputController';
 export { NodeDragController } from './src/main/ets/controllers/NodeDragController';
 export {
   ResizeController, ResizeControllerOptions,

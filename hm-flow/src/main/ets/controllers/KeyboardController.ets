@@ -12,6 +12,7 @@ export class KeyboardControllerOptions {
   deleteKeyCode: FlowKeyCode | undefined = defaultDeleteKeyCode();
   multiSelectionKeyCode: FlowKeyCode | undefined = defaultMultiSelectionKeyCode();
   moveStep: number = 5;
+  fastMoveMultiplier: number = 4;
 }
 
 /** Framework-neutral keyboard use case; GraphView only adapts ArkUI KeyEvent. */
@@ -37,7 +38,12 @@ export class KeyboardController {
     this.store.multiSelectionActive = false;
   }
 
-  handleKey(eventKeyCode: number, eventKeyText: string, isDown: boolean): boolean {
+  handleKey(
+    eventKeyCode: number,
+    eventKeyText: string,
+    isDown: boolean,
+    fastMove: boolean = false,
+  ): boolean {
     const multiSelectionKey = matchesFlowKeyCode(
       this.options.multiSelectionKeyCode, eventKeyCode, eventKeyText,
     );
@@ -59,7 +65,7 @@ export class KeyboardController {
       return deleted[0] > 0 || deleted[1] > 0;
     }
 
-    const movement = this.keyboardMovement(eventKeyCode, eventKeyText);
+    const movement = this.keyboardMovement(eventKeyCode, eventKeyText, fastMove);
     return movement !== undefined && this.store.moveSelectedBy(movement) > 0;
   }
 
@@ -70,8 +76,10 @@ export class KeyboardController {
   private keyboardMovement(
     eventKeyCode: number,
     eventKeyText: string,
+    fastMove: boolean,
   ): XYPosition | undefined {
-    const step = Math.max(this.options.moveStep, 0);
+    const multiplier = fastMove ? Math.max(this.options.fastMoveMultiplier, 0) : 1;
+    const step = Math.max(this.options.moveStep, 0) * multiplier;
     if (matchesFlowKeyCode(MOVE_UP_KEYS, eventKeyCode, eventKeyText)) {
       return { x: 0, y: -step };
     }
