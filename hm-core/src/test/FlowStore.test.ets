@@ -352,6 +352,44 @@ export default function flowStoreTest() {
       expect(item.targetY).assertClose(122, 1e-9);
     });
 
+    it('default_edge_options_drive_render_and_interaction', 0, () => {
+      const store = makeStore();
+      store.setDefaultEdgeOptions({
+        animated: true,
+        selectable: false,
+        deletable: false,
+        reconnectable: false,
+        interactionWidth: 30,
+        markerEnd: MarkerType.ArrowClosed,
+      });
+
+      const item = store.edgePaths[0];
+      expect(item.animated).assertTrue();
+      expect(item.selectable).assertFalse();
+      expect(item.reconnectable).assertFalse();
+      expect(item.interactionWidth).assertEqual(30);
+      expect(item.markerEnd?.type).assertEqual(MarkerType.ArrowClosed);
+      store.toggleEdgeSelected('e1');
+      expect(store.getEdge('e1')?.selected ?? false).assertFalse();
+      expect(store.deleteElements({ edgeIds: ['e1'] }).edges.length).assertEqual(0);
+    });
+
+    it('explicit_edge_values_override_defaults_and_defaults_refresh', 0, () => {
+      const store = makeStore();
+      store.setDefaultEdgeOptions({ hidden: true, animated: true, selectable: false });
+      expect(store.edgePaths.length).assertEqual(0);
+
+      store.setDefaultEdgeOptions({ hidden: false, animated: true, selectable: false });
+      store.setEdges([{
+        id: 'e1', source: 'a', target: 'b', animated: false, selectable: true,
+        markerEnd: { type: MarkerType.Arrow, width: 18 },
+      }]);
+      const item = store.edgePaths[0];
+      expect(item.animated).assertFalse();
+      expect(item.selectable).assertTrue();
+      expect(item.markerEnd?.width).assertEqual(18);
+    });
+
     it('edgePaths_applies_path_style_and_z_options', 0, () => {
       const store = makeStore();
       store.setEdges([

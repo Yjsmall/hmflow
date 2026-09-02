@@ -20,7 +20,7 @@
 - 自定义节点类型（nodeTypes / WrappedBuilder 注册表）
 - 内置节点类型 default / input / output / group（同名自定义 nodeTypes 优先）
 - Background 点阵背景、视口裁剪渲染（visibleNodes）
-- 边 markerStart / markerEnd（Arrow / ArrowClosed，颜色与尺寸配置）
+- 边 markerStart / markerEnd（字符串快捷值、Arrow / ArrowClosed、markerUnits / orient）
 - 边 label（路径中点文字）与 interactionWidth 触屏热区
 - 边点选 / 取消选择 / 删除（尊重 `selectable: false`、`deletable: false`）
 - 自定义边类型（edgeTypes / WrappedBuilder 注册表，接收 EdgePathItem）
@@ -38,7 +38,7 @@
 - 完整 Controls（zoom、fitView、交互锁定）
 - parentId 任意深度嵌套坐标（顺序无关）、父子拖拽、边锚点、fitView / MiniMap 绝对坐标统一
 - extent: parent / expandParent（含向左、向上扩展时保持兄弟节点绝对位置）
-- 顶层 `nodeExtent`、`connectionMode`、`connectionRadius` 公开配置
+- 顶层 `nodeExtent`、`nodeOrigin`、`defaultEdgeOptions`、`connectionMode`、`connectionRadius` 公开配置
 - 父节点递归删除子图（数组顺序无关，`deletable: false` 后代保留并阻断隐式子树删除）
 - controlled 数据隔离：Store 不回写宿主节点，选择快照不泄漏内部可变对象
 - 父子 z 层级继承（父节点选中提升时，后代仍保持在父节点之上）
@@ -50,7 +50,7 @@
 - 动画边 label / marker 渲染、自定义边 data 刷新、重叠边按 zIndex 与渲染顺序命中
 - 真机验证：节点与父子拖拽、框选、连线、边点选/重连、NodeResizer、Controls 锁定
 - 键盘操作与 ArkUI 无障碍标签
-- hm-core 192 个 Local Test 声明，覆盖原版 JS dist 数值对拍、嵌套坐标、
+- hm-core 199 个 Local Test 声明，覆盖原版 JS dist 数值对拍、嵌套坐标、
   controlled 隔离、递归删除、边路径命中和拖拽/缩放几何；当前环境均已通过测试源码编译
 
 ---
@@ -134,7 +134,8 @@
    PanGesture distance，并在 Controller 中归一化非负值。
 8. **onPaneClick / onNodeClick / onEdgeClick ✅**：Store 先提交选择迁移，再回调
    不可变节点/边快照或画布 flow 坐标。
-9. **EdgeMarker 字符串形式 🟡**：`markerEnd: 'arrow'` 快捷写法 + markerUnits/orient。
+9. **EdgeMarker 字符串形式 ✅**：`markerEnd: 'arrow'` 快捷写法已规范化到统一类型；
+   markerUnits 的 strokeWidth/userSpaceOnUse 缩放和 orient 方向由纯几何函数处理。
 10. **isInputDOMNode 🟡**：蓝牙键盘在输入框聚焦时屏蔽 Delete 删除与方向键移动。
 11. **selectNodesOnDrag=false 分支 ✅**：拖动未选中节点前清空原选择；默认 true 时
     拖拽起点选中该节点。
@@ -144,8 +145,8 @@
 ### 6.3 API 面补齐（目标：宿主当组件用，不改源码即可定制）
 
 1. **回调/配置 props（部分完成）**：已补 connectionLineType/LineStyle、
-   fitViewOptions、defaultViewport、受控 viewport/onViewportChange、translateExtent；
-   剩余 defaultEdgeOptions、nodeOrigin、deleteKeyCode/multiSelectionKeyCode 键位配置、
+   fitViewOptions、defaultViewport、受控 viewport/onViewportChange、translateExtent、
+   defaultEdgeOptions、nodeOrigin；剩余 deleteKeyCode/multiSelectionKeyCode 键位配置、
    Background gap [x,y] 元组与 bgColor。
 2. **MiniMap 可配**：nodeColor/strokeColor 回调、maskColor、zoomable、位置 prop
    （现写死右下角，对照 HmFlow.ets:257-260）。
@@ -233,7 +234,7 @@
   在切换和销毁时解绑组件回调。
 - GraphView/NodeWrapper 只负责 ArkUI 事件适配，手势状态机和 timer 生命周期可在
   本地 Hypium 测试中确定性驱动。
-- 当前共有 hm-core 192、hm-flow 17、entry 1 个 Local Test 声明（合计 210）；
+- 当前共有 hm-core 199、hm-flow 18、entry 1 个 Local Test 声明（合计 218）；
   三模块测试源码均通过 UnitTestArkTS。官方 Local Test 命令应使用
   `-p module=hm_flow`，不能带
   `@default`。当前 HarmonyOS 26.0.0 Linux Previewer 明确报告

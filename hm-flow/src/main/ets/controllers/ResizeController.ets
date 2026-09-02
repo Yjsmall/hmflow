@@ -93,7 +93,7 @@ export class ResizeController {
       maxWidth: this.options.maxWidth,
       maxHeight: this.options.maxHeight,
       keepAspectRatio: this.options.keepAspectRatio,
-      origin: node.origin,
+      origin: node.origin ?? this.store.nodeOrigin,
       extent: this.resizeExtent,
     });
     const current = this.nodeRect(node);
@@ -242,8 +242,8 @@ export class ResizeController {
       if (child === undefined) {
         return;
       }
-      const originX = child.origin?.x ?? 0;
-      const originY = child.origin?.y ?? 0;
+      const originX = child.origin?.x ?? this.store.nodeOrigin.x;
+      const originY = child.origin?.y ?? this.store.nodeOrigin.y;
       const nextPosition: XYPosition = {
         x: snapshot.positionAbsolute.x - parent.positionAbsolute.x +
           child.dimensionWidth * originX,

@@ -3,8 +3,8 @@
  *
  * ArkTS adaptations:
  * - EdgeBase<EdgeData extends Record<string, unknown>> -> FlowEdge<T extends FlowEdgeData>
- * - markerStart/markerEnd (string | EdgeMarker) -> EdgeMarker interface only
- * - EdgeMarkerType kept as enum for built-in markers
+ * - EdgeMarkerType retains the source's string shortcut while EdgePathItem
+ *   stores a normalized EdgeMarker for ArkUI rendering
  */
 
 import { Connection, Position } from './general';
@@ -77,6 +77,30 @@ export interface EdgeMarker {
   strokeWidth?: number;
 }
 
+/** Built-in marker shortcut or a fully configured marker. */
+export type EdgeMarkerType = string | EdgeMarker;
+
+/** Defaults applied when an edge omits the corresponding property. */
+export interface DefaultEdgeOptions {
+  type?: string;
+  animated?: boolean;
+  hidden?: boolean;
+  deletable?: boolean;
+  selectable?: boolean;
+  reconnectable?: boolean;
+  label?: string;
+  labelStyle?: EdgeLabelStyle;
+  style?: EdgeStyle;
+  pathOptions?: EdgePathOptions;
+  data?: FlowEdgeData;
+  markerStart?: EdgeMarkerType;
+  markerEnd?: EdgeMarkerType;
+  zIndex?: number;
+  interactionWidth?: number;
+  ariaLabel?: string;
+  focusable?: boolean;
+}
+
 export interface EdgePosition {
   sourceX: number;
   sourceY: number;
@@ -117,8 +141,8 @@ export interface FlowEdge<T extends FlowEdgeData> {
   /** Arbitrary data passed to an edge. */
   data?: T;
   selected?: boolean;
-  markerStart?: EdgeMarker;
-  markerEnd?: EdgeMarker;
+  markerStart?: EdgeMarkerType;
+  markerEnd?: EdgeMarkerType;
   zIndex?: number;
   /** Width of the invisible tap area around the edge path. */
   interactionWidth?: number;

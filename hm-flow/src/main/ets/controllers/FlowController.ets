@@ -1,12 +1,13 @@
 import {
-  ConnectionLineType, ConnectionMode, CoordinateExtent, EdgeStyle, FitViewOptions,
+  ConnectionLineType, ConnectionMode, CoordinateExtent, DefaultEdgeOptions,
+  defaultNodeOrigin, EdgeStyle, FitViewOptions,
   FlowEdge, FlowEdgeData,
   FlowNode, FlowNodeData, FlowStore, IsValidConnection, OnBeforeDelete, OnConnect,
   OnConnectEnd, OnConnectStart,
   OnDelete, OnEdgeClick, OnEdgesChange, OnEdgesDelete, OnError, OnMove, OnMoveEnd,
   OnMoveStart, OnNodeClick, OnNodeDrag, OnNodesChange, OnNodesDelete, OnPaneClick,
   OnReconnect, OnReconnectEnd, OnReconnectStart, OnSelectionChange, OnSelectionDrag,
-  OnSelectionEnd, OnSelectionStart, Rect, SelectionMode, SnapGrid,
+  NodeOrigin, OnSelectionEnd, OnSelectionStart, Rect, SelectionMode, SnapGrid,
   Viewport, infiniteExtent,
 } from 'hm-core';
 
@@ -23,6 +24,8 @@ export class FlowControllerOptions {
   snapToGrid: boolean = false;
   snapGrid: SnapGrid = { x: 15, y: 15 };
   nodeExtent: CoordinateExtent | undefined = undefined;
+  nodeOrigin: NodeOrigin = defaultNodeOrigin();
+  defaultEdgeOptions: DefaultEdgeOptions | undefined = undefined;
   connectionMode: ConnectionMode = ConnectionMode.Strict;
   connectionRadius: number = 20;
   elevateNodesOnSelect: boolean = true;
@@ -152,7 +155,9 @@ export class FlowController {
     this.store.selectionMode = options.selectionMode;
     this.store.snapToGrid = options.snapToGrid;
     this.store.snapGrid = { x: options.snapGrid.x, y: options.snapGrid.y };
-    this.store.nodeExtent = options.nodeExtent;
+    this.store.setNodeExtent(options.nodeExtent);
+    this.store.setNodeOrigin(options.nodeOrigin);
+    this.store.setDefaultEdgeOptions(options.defaultEdgeOptions);
     this.store.connectionMode = options.connectionMode;
     this.store.connectionRadius = options.connectionRadius;
     this.store.setElevateNodesOnSelect(options.elevateNodesOnSelect);

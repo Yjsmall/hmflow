@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@ohos/hypium';
 import {
-  ConnectionLineType, ConnectionMode, FlowEdge, FlowEdgeData, FlowNode, FlowNodeData, FlowStore,
-  SelectionMode,
+  ConnectionLineType, ConnectionMode, FlowEdge, FlowEdgeData, FlowNode, FlowNodeData,
+  FlowStore, MarkerType, SelectionMode,
 } from 'hm-core';
 import {
   FlowController, FlowControllerEvents, FlowControllerOptions,
@@ -37,6 +37,7 @@ export default function flowControllerTest() {
       expect(store.translateExtent.minX).assertEqual(Number.NEGATIVE_INFINITY);
       expect(store.autoPanOnConnect).assertTrue();
       expect(store.nodeDragThreshold).assertEqual(1);
+      expect(store.nodeOrigin.x).assertEqual(0);
     });
 
     it('applies_all_mutable_store_options', 0, () => {
@@ -49,6 +50,7 @@ export default function flowControllerTest() {
       options.selectionMode = SelectionMode.Full;
       options.snapToGrid = true;
       options.snapGrid = { x: 8, y: 12 };
+      options.nodeExtent = { minX: 0, minY: 0, maxX: 400, maxY: 250 };
       options.connectionMode = ConnectionMode.Loose;
       options.connectionRadius = 32;
       options.elevateNodesOnSelect = false;
@@ -69,12 +71,18 @@ export default function flowControllerTest() {
       options.keyboardAccessible = false;
       options.translateExtent = { minX: 0, minY: 0, maxX: 500, maxY: 300 };
       options.defaultViewport = { x: -20, y: -30, zoom: 1.5 };
+      options.nodeOrigin = { x: 0.5, y: 0.5 };
+      options.defaultEdgeOptions = {
+        animated: true,
+        markerEnd: MarkerType.ArrowClosed,
+      };
       controller.syncOptions(options);
 
       expect(store.minZoom).assertEqual(0.2);
       expect(store.maxZoom).assertEqual(4);
       expect(store.selectionMode).assertEqual(SelectionMode.Full);
       expect(store.snapGrid.x).assertEqual(8);
+      expect(store.nodeExtent?.maxY).assertEqual(250);
       expect(store.connectionMode).assertEqual(ConnectionMode.Loose);
       expect(store.elevateNodesOnSelect).assertFalse();
       expect(store.elevateEdgesOnSelect).assertTrue();
@@ -92,6 +100,8 @@ export default function flowControllerTest() {
       expect(store.interactive).assertFalse();
       expect(store.keyboardAccessible).assertFalse();
       expect(store.translateExtent.maxX).assertEqual(500);
+      expect(store.nodeOrigin.x).assertEqual(0.5);
+      expect(store.defaultEdgeOptions?.animated).assertTrue();
     });
 
     it('initializes_default_viewport_once_and_syncs_controlled_viewport', 0, () => {

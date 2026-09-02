@@ -18,6 +18,7 @@ export {
 
 export {
   FlowEdgeData, FlowEdge, EdgePathItem, EdgeLookup, EdgePosition, EdgeMarker,
+  EdgeMarkerType, DefaultEdgeOptions,
   MarkerType, ConnectionLineType, SmoothStepPathOptions, StepPathOptions,
   BezierPathOptions, EdgePathOptions, EdgeStyle, EdgeLabelStyle,
   OnReconnect, OnReconnectStart, OnReconnectEnd,
@@ -75,6 +76,7 @@ export {
 export {
   EdgePathResult, EdgeCenterParams, ReconnectEdgeOptions, GetEdgeId,
   getEdgeCenter, isEdgeVisible, getElevatedEdgeZIndex,
+  normalizeEdgeMarker, applyDefaultEdgeOptions,
   getEdgeId, addEdge, reconnectEdge,
 } from './src/main/ets/utils/edges/edgeGeneral';
 
@@ -88,6 +90,8 @@ export { GetSmoothStepPathParams, getSmoothStepPath } from './src/main/ets/utils
 export {
   GetEdgePositionParams, getHandlePosition, getEdgePosition,
 } from './src/main/ets/utils/edges/positions';
+
+export { getEdgeMarkerCommands } from './src/main/ets/utils/edges/marker';
 
 export {
   FromHandleRef, getClosestHandle, getHandle, isConnectionValid,

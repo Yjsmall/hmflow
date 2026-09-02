@@ -1,6 +1,6 @@
 import {
-  EdgeMarker, EdgePathItem, FlowStore, getEdgeAtPoint, HandleType, MarkerType,
-  Position, XYPosition,
+  EdgeMarker, EdgePathItem, FlowStore, getEdgeAtPoint, getEdgeMarkerCommands,
+  HandleType, MarkerType, XYPosition,
 } from 'hm-core';
 import { ConnectionDragController } from '../controllers/ConnectionDragController';
 
@@ -207,77 +207,10 @@ export struct EdgeItemRenderer {
     }
   }
 
-  private directionForPosition(position: Position, reverse: boolean): XYPosition {
-    let direction: XYPosition;
-    switch (position) {
-      case Position.Left:
-        direction = { x: -1, y: 0 };
-        break;
-      case Position.Right:
-        direction = { x: 1, y: 0 };
-        break;
-      case Position.Top:
-        direction = { x: 0, y: -1 };
-        break;
-      default:
-        direction = { x: 0, y: 1 };
-        break;
-    }
-    if (reverse) {
-      return { x: -direction.x, y: -direction.y };
-    }
-    return direction;
-  }
-
-  /**
-   * Marker direction points toward the arrow tip. Straight edges use their
-   * actual diagonal; routed edges use the first/last handle tangent.
-   */
-  private markerDirection(item: EdgePathItem, atStart: boolean): XYPosition {
-    if (item.type === 'straight') {
-      let dx = item.targetX - item.sourceX;
-      let dy = item.targetY - item.sourceY;
-      const length = Math.sqrt(dx * dx + dy * dy);
-      if (length > 0) {
-        dx /= length;
-        dy /= length;
-        return atStart ? { x: -dx, y: -dy } : { x: dx, y: dy };
-      }
-    }
-    if (atStart) {
-      return this.directionForPosition(item.sourcePosition, true);
-    }
-    return this.directionForPosition(item.targetPosition, true);
-  }
-
-  /**
-   * Converts React Flow's marker viewport into a small path anchored at the
-   * edge endpoint. Marker width/height retain their React Flow defaults.
-   */
-  private markerCommands(item: EdgePathItem, marker: EdgeMarker, atStart: boolean): string {
-    const anchorX = atStart ? item.sourceX : item.targetX;
-    const anchorY = atStart ? item.sourceY : item.targetY;
-    const direction = this.markerDirection(item, atStart);
-    const width = marker.width ?? 12.5;
-    const height = marker.height ?? 12.5;
-    const length = width * 0.4;
-    const halfHeight = height * 0.32;
-    const baseX = anchorX - direction.x * length;
-    const baseY = anchorY - direction.y * length;
-    const normalX = -direction.y;
-    const normalY = direction.x;
-    const firstX = baseX + normalX * halfHeight;
-    const firstY = baseY + normalY * halfHeight;
-    const secondX = baseX - normalX * halfHeight;
-    const secondY = baseY - normalY * halfHeight;
-    const close = marker.type === MarkerType.ArrowClosed ? ' Z' : '';
-    return `M ${firstX},${firstY} L ${anchorX},${anchorY} L ${secondX},${secondY}${close}`;
-  }
-
   @Builder
   private marker(item: EdgePathItem, marker: EdgeMarker, atStart: boolean) {
     Path()
-      .commands(this.markerCommands(item, marker, atStart))
+      .commands(getEdgeMarkerCommands(item, marker, atStart, this.edgeWidth(item)))
       .width('100%')
       .height('100%')
       .scale({ x: this.pathScale(), y: this.pathScale(), centerX: 0, centerY: 0 })

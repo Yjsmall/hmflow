@@ -59,6 +59,7 @@ interface MyNodeData extends FlowNodeData {
 - **删除**：`store.deleteSelected()` 删除选中节点及关联边（尊重 `deletable: false`）
 - **边交互**：透明加宽触屏热区点选边，`store.deleteSelected()` 可删除选中边（尊重 `selectable: false` / `deletable: false`）
 - **边装饰**：`markerStart` / `markerEnd` 支持空心、实心箭头；`label` 显示在路径中点
+- **公共默认值**：`defaultEdgeOptions` 为边提供非覆盖式默认值；`nodeOrigin` 统一节点锚点
 - **边样式**：`style` / `labelStyle` / `pathOptions` 控制线宽、颜色、标签和路径参数
 - **动画边**：`animated: true` 使用 ArkUI 无限虚线流动动画
 - **边重连**：选中边后拖动源/目标端点；支持 `reconnectable: false` 和 reconnect 生命周期事件
@@ -207,6 +208,34 @@ HmFlow({
   zIndex: 10,
 }
 ```
+
+Marker 可使用字符串快捷值，也可配置尺寸、坐标单位和方向。默认
+`markerUnits: 'strokeWidth'`、`orient: 'auto-start-reverse'` 与 xyflow 一致：
+
+```ets
+HmFlow({
+  nodeOrigin: { x: 0.5, y: 0.5 },
+  defaultEdgeOptions: {
+    animated: true,
+    markerEnd: MarkerType.ArrowClosed,
+  },
+  ...
+})
+
+const edge: FlowEdge<FlowEdgeData> = {
+  id: 'edge', source: 'a', target: 'b',
+  markerStart: 'arrow',
+  markerEnd: {
+    type: MarkerType.ArrowClosed,
+    markerUnits: 'userSpaceOnUse',
+    orient: 'auto',
+  },
+};
+```
+
+边上显式设置的 `false`、空字符串或对象会覆盖 `defaultEdgeOptions`。节点自身的
+`origin` 优先于全局 `nodeOrigin`；修改 `nodeOrigin` 或 `nodeExtent` 会重新计算已有
+节点的绝对坐标。
 
 ## MiniMap
 

@@ -1,10 +1,16 @@
 import { describe, it, expect } from '@ohos/hypium';
-import { addEdge, getEdgeCenter, getEdgeId, isEdgeVisible, reconnectEdge } from '../main/ets/utils/edges/edgeGeneral';
+import {
+  addEdge, applyDefaultEdgeOptions, getEdgeCenter, getEdgeId, isEdgeVisible,
+  normalizeEdgeMarker, reconnectEdge,
+} from '../main/ets/utils/edges/edgeGeneral';
+import { getEdgeMarkerCommands } from '../main/ets/utils/edges/marker';
 import { getEdgePosition } from '../main/ets/utils/edges/positions';
 import { getInternalNodeDimensions, internalNodeToBox, internalNodeToRect } from '../main/ets/utils/transform';
 import { Connection, ConnectionMode, Position, Transform } from '../main/ets/types/general';
 import { HandleType } from '../main/ets/types/handle';
-import { FlowEdge, FlowEdgeData } from '../main/ets/types/edge';
+import {
+  EdgePathItem, FlowEdge, FlowEdgeData, MarkerType,
+} from '../main/ets/types/edge';
 import { FlowNode, FlowNodeData } from '../main/ets/types/node';
 import { FlowStore } from '../main/ets/store/FlowStore';
 
@@ -32,6 +38,14 @@ function makeStore(): FlowStore {
     isConnectable: true, isConnectableStart: true, isConnectableEnd: true,
   });
   return store;
+}
+
+function straightEdgeItem(): EdgePathItem {
+  return new EdgePathItem(
+    'marker', 'M0,0 L100,0', 50, 0, false, false, true, true, 20,
+    'a', 'b', undefined, undefined, 0, 0, 100, 0,
+    Position.Right, Position.Left, 'straight',
+  );
 }
 
 /*
@@ -77,6 +91,63 @@ export default function edgeGeneralTest() {
       expect(getEdgeId({ source: 'a', target: 'b' })).assertEqual('xy-edge__a-b');
       expect(getEdgeId({ source: 'a', target: 'b', sourceHandle: 'out', targetHandle: 'in' }))
         .assertEqual('xy-edge__aout-bin');
+    });
+
+    it('normalizes_marker_shortcuts_and_reports_unknown_types', 0, () => {
+      expect(normalizeEdgeMarker(MarkerType.Arrow)?.type).assertEqual(MarkerType.Arrow);
+      expect(normalizeEdgeMarker({
+        type: MarkerType.ArrowClosed,
+        markerUnits: 'userSpaceOnUse',
+        orient: 'auto',
+      })?.markerUnits).assertEqual('userSpaceOnUse');
+
+      let errorId = '';
+      expect(normalizeEdgeMarker('missing', (id: string, message: string) => {
+        errorId = id;
+      })).assertUndefined();
+      expect(errorId).assertEqual('009');
+    });
+
+    it('applies_edge_defaults_without_overriding_explicit_false', 0, () => {
+      const edge = applyDefaultEdgeOptions({
+        id: 'e', source: 'a', target: 'b', animated: false, label: '',
+      }, {
+        animated: true,
+        selectable: false,
+        label: 'default',
+        markerEnd: MarkerType.ArrowClosed,
+      });
+
+      expect(edge.animated).assertFalse();
+      expect(edge.selectable).assertFalse();
+      expect(edge.label).assertEqual('');
+      expect(normalizeEdgeMarker(edge.markerEnd)?.type).assertEqual(MarkerType.ArrowClosed);
+    });
+
+    it('builds_marker_geometry_with_units_and_orientation', 0, () => {
+      const item = straightEdgeItem();
+      const userSpace = getEdgeMarkerCommands(item, {
+        type: MarkerType.ArrowClosed,
+        width: 10,
+        height: 10,
+        markerUnits: 'userSpaceOnUse',
+      }, true, 2);
+      const strokeScaled = getEdgeMarkerCommands(item, {
+        type: MarkerType.Arrow,
+        width: 10,
+        height: 10,
+      }, true, 2);
+      const auto = getEdgeMarkerCommands(item, {
+        type: MarkerType.Arrow,
+        width: 10,
+        height: 10,
+        markerUnits: 'userSpaceOnUse',
+        orient: 'auto',
+      }, true, 2);
+
+      expect(userSpace).assertEqual('M 4,-3.2 L 0,0 L 4,3.2 Z');
+      expect(strokeScaled).assertEqual('M 8,-6.4 L 0,0 L 8,6.4');
+      expect(auto).assertEqual('M -4,3.2 L 0,0 L -4,-3.2');
     });
 
     it('addEdge_appends_dedupes_and_reports_error', 0, () => {

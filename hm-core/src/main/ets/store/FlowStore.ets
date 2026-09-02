@@ -14,15 +14,16 @@
  */
 
 import {
-  Connection, ConnectionLookup, ConnectionMode, CoordinateExtent, FitViewOptions,
+  Connection, ConnectionLookup, ConnectionMode, CoordinateExtent, defaultNodeOrigin,
+  FitViewOptions,
   HandleConnection, OnConnect, Position, Rect, SelectionMode, SelectionRect,
-  SnapGrid, Transform, Viewport, XYPosition, infiniteExtent,
+  NodeOrigin, SnapGrid, Transform, Viewport, XYPosition, infiniteExtent,
 } from '../types/general';
 import {
   FitBoundsOptions, OnMove, OnMoveEnd, OnMoveStart, SetCenterOptions,
 } from '../types/panzoom';
 import {
-  ConnectionLineType, EdgePathItem, EdgeStyle, FlowEdge, FlowEdgeData,
+  ConnectionLineType, DefaultEdgeOptions, EdgePathItem, EdgeStyle, FlowEdge, FlowEdgeData,
   OnReconnect, OnReconnectEnd, OnReconnectStart,
 } from '../types/edge';
 import {
@@ -62,7 +63,8 @@ import { getSimpleBezierPath } from '../utils/edges/simplebezier';
 import { getSmoothStepPath } from '../utils/edges/smoothstep';
 import { getStraightPath } from '../utils/edges/straight';
 import {
-  EdgePathResult, getElevatedEdgeZIndex, reconnectEdge,
+  applyDefaultEdgeOptions, EdgePathResult, getElevatedEdgeZIndex,
+  normalizeEdgeMarker, reconnectEdge,
 } from '../utils/edges/edgeGeneral';
 import { getClosestHandle, getHandle, isConnectionValid } from '../utils/connections';
 import {
@@ -150,6 +152,8 @@ export class FlowStore {
   minZoom: number = 0.5;
   maxZoom: number = 2;
   nodeExtent?: CoordinateExtent;
+  nodeOrigin: NodeOrigin = defaultNodeOrigin();
+  defaultEdgeOptions: DefaultEdgeOptions | undefined = undefined;
   translateExtent: CoordinateExtent = infiniteExtent();
   selectionMode: SelectionMode = SelectionMode.Partial;
   snapToGrid: boolean = false;
@@ -253,7 +257,7 @@ export class FlowStore {
 
     this.nodeLookup = nextLookup;
     this.nodeList = nextList;
-    updateAbsolutePositions(this.nodeLookup, this.nodeExtent);
+    updateAbsolutePositions(this.nodeLookup, this.nodeExtent, this.nodeOrigin);
     this.updateNodeHierarchyZ();
     this.lookupVersion++;
   }
@@ -313,6 +317,42 @@ export class FlowStore {
     this.edges = edges;
     this.edgeRevision++;
     updateConnectionLookup(this.connectionLookup, this.edgeLookup, edges);
+  }
+
+  setNodeOrigin(origin: NodeOrigin): void {
+    if (this.nodeOrigin.x === origin.x && this.nodeOrigin.y === origin.y) {
+      return;
+    }
+    this.nodeOrigin = { x: origin.x, y: origin.y };
+    updateAbsolutePositions(this.nodeLookup, this.nodeExtent, this.nodeOrigin);
+    this.lookupVersion++;
+  }
+
+  setNodeExtent(extent: CoordinateExtent | undefined): void {
+    const same = this.nodeExtent === undefined && extent === undefined ||
+      this.nodeExtent !== undefined && extent !== undefined &&
+      this.nodeExtent.minX === extent.minX && this.nodeExtent.minY === extent.minY &&
+      this.nodeExtent.maxX === extent.maxX && this.nodeExtent.maxY === extent.maxY;
+    if (same) {
+      return;
+    }
+    this.nodeExtent = extent === undefined ? undefined : {
+      minX: extent.minX,
+      minY: extent.minY,
+      maxX: extent.maxX,
+      maxY: extent.maxY,
+    };
+    updateAbsolutePositions(this.nodeLookup, this.nodeExtent, this.nodeOrigin);
+    this.lookupVersion++;
+  }
+
+  setDefaultEdgeOptions(options: DefaultEdgeOptions | undefined): void {
+    this.defaultEdgeOptions = options;
+    this.edgeRevision++;
+  }
+
+  private resolveEdgeOptions(edge: FlowEdge<FlowEdgeData>): FlowEdge<FlowEdgeData> {
+    return applyDefaultEdgeOptions(edge, this.defaultEdgeOptions);
   }
 
   addNodeItems(items: FlowNode<FlowNodeData>[]): void {
@@ -523,7 +563,7 @@ export class FlowStore {
               node.width = dimensionChange.dimensions.width;
               node.height = dimensionChange.dimensions.height;
             }
-            updateAbsolutePositions(this.nodeLookup, this.nodeExtent);
+            updateAbsolutePositions(this.nodeLookup, this.nodeExtent, this.nodeOrigin);
           }
           break;
         }
@@ -555,10 +595,10 @@ export class FlowStore {
     effectiveNodeExtent: CoordinateExtent | undefined = this.nodeExtent,
   ): void {
     const expansion: ExpandParentResult = expandParentForNode(
-      nodeId, nextPosition, this.nodeLookup, effectiveNodeExtent,
+      nodeId, nextPosition, this.nodeLookup, effectiveNodeExtent, this.nodeOrigin,
     );
     const result = calculateNodePosition(
-      nodeId, expansion.position, this.nodeLookup, effectiveNodeExtent,
+      nodeId, expansion.position, this.nodeLookup, effectiveNodeExtent, this.nodeOrigin,
     );
     if (result === undefined) {
       return;
@@ -570,7 +610,7 @@ export class FlowStore {
     node.position = result.position;
     node.positionAbsolute = result.positionAbsolute;
     // Moving a parent changes every descendant's rendered position.
-    updateAbsolutePositions(this.nodeLookup, this.nodeExtent);
+    updateAbsolutePositions(this.nodeLookup, this.nodeExtent, this.nodeOrigin);
 
     if (expansion.changedNodeIds.length > 0) {
       const changes: NodeChange<FlowNodeData>[] = [];
@@ -627,7 +667,7 @@ export class FlowStore {
     node.measured = { width, height };
     // A non-zero origin can move this node and its whole descendant subtree
     // when its measured dimensions become available.
-    updateAbsolutePositions(this.nodeLookup, this.nodeExtent);
+    updateAbsolutePositions(this.nodeLookup, this.nodeExtent, this.nodeOrigin);
   }
 
   /** Applies one live resize frame to the internal node. */
@@ -1064,7 +1104,8 @@ export class FlowStore {
   /** Toggles one edge's selection and emits an EdgeSelectionChange. */
   toggleEdgeSelected(edgeId: string): void {
     const edge = this.edgeLookup.get(edgeId);
-    if (edge === undefined || edge.selectable === false || !this.interactive) {
+    if (edge === undefined ||
+      this.resolveEdgeOptions(edge).selectable === false || !this.interactive) {
       return;
     }
     const change: EdgeSelectionChange = {
@@ -1132,11 +1173,11 @@ export class FlowStore {
     if (edge === undefined || !this.interactive) {
       return false;
     }
-    if (edge.selectable !== false) {
+    if (this.resolveEdgeOptions(edge).selectable !== false) {
       this.toggleEdgeSelected(edgeId);
     }
     const current = this.edgeLookup.get(edgeId);
-    this.onEdgeClick?.(copyEdge(current ?? edge));
+    this.onEdgeClick?.(this.resolveEdgeOptions(current ?? edge));
     return true;
   }
 
@@ -1170,7 +1211,8 @@ export class FlowStore {
     this.selectedNodes.forEach((node: InternalNode) => {
       nodes.push(this.nodeSnapshot(node));
     });
-    const edges = this.selectedEdges.map((edge: FlowEdge<FlowEdgeData>) => copyEdge(edge));
+    const edges = this.selectedEdges.map((edge: FlowEdge<FlowEdgeData>) =>
+      this.resolveEdgeOptions(edge));
     return { nodes, edges };
   }
 
@@ -1390,7 +1432,7 @@ export class FlowStore {
 
     const edgeIds = new Set<string>();
     this.edges.forEach((edge: FlowEdge<FlowEdgeData>) => {
-      if (edge.deletable === false) {
+      if (this.resolveEdgeOptions(edge).deletable === false) {
         return;
       }
       if (edge.selected || nodeIds.has(edge.source) || nodeIds.has(edge.target)) {
@@ -1411,7 +1453,7 @@ export class FlowStore {
 
     const edgeIds = new Set<string>();
     this.edges.forEach((edge: FlowEdge<FlowEdgeData>) => {
-      if (edge.deletable === false) {
+      if (this.resolveEdgeOptions(edge).deletable === false) {
         return;
       }
       if (nodeIds.has(edge.source) || nodeIds.has(edge.target) ||
@@ -1557,22 +1599,23 @@ export class FlowStore {
     const items: EdgePathItem[] = [];
 
     this.edges.forEach((edge: FlowEdge<FlowEdgeData>) => {
-      if (edge.hidden) {
+      const resolvedEdge = this.resolveEdgeOptions(edge);
+      if (resolvedEdge.hidden) {
         return;
       }
-      const sourceNode = this.nodeLookup.get(edge.source);
-      const targetNode = this.nodeLookup.get(edge.target);
+      const sourceNode = this.nodeLookup.get(resolvedEdge.source);
+      const targetNode = this.nodeLookup.get(resolvedEdge.target);
       if (sourceNode === undefined || targetNode === undefined ||
         sourceNode.hidden || targetNode.hidden) {
         return;
       }
 
       const position = getEdgePosition({
-        id: edge.id,
+        id: resolvedEdge.id,
         sourceNode,
-        sourceHandle: edge.sourceHandle,
+        sourceHandle: resolvedEdge.sourceHandle,
         targetNode,
-        targetHandle: edge.targetHandle,
+        targetHandle: resolvedEdge.targetHandle,
         connectionMode: this.connectionMode,
         onError: this.onError,
       });
@@ -1580,27 +1623,30 @@ export class FlowStore {
         return;
       }
 
-      const path = this.computeEdgePath(edge, position.sourceX, position.sourceY,
+      const path = this.computeEdgePath(resolvedEdge, position.sourceX, position.sourceY,
         position.targetX, position.targetY, position.sourcePosition, position.targetPosition);
 
       items.push(new EdgePathItem(
-        edge.id, path.d, path.labelX, path.labelY,
-        edge.selected ?? false, edge.animated ?? false,
-        edge.selectable !== false,
-        this.edgesReconnectable && edge.reconnectable !== false,
-        edge.interactionWidth ?? 20,
-        edge.source, edge.target, edge.sourceHandle, edge.targetHandle,
+        resolvedEdge.id, path.d, path.labelX, path.labelY,
+        resolvedEdge.selected ?? false, resolvedEdge.animated ?? false,
+        resolvedEdge.selectable !== false,
+        this.edgesReconnectable && resolvedEdge.reconnectable !== false,
+        resolvedEdge.interactionWidth ?? 20,
+        resolvedEdge.source, resolvedEdge.target,
+        resolvedEdge.sourceHandle, resolvedEdge.targetHandle,
         position.sourceX, position.sourceY, position.targetX, position.targetY,
-        position.sourcePosition, position.targetPosition, edge.type,
-        edge.label, edge.markerStart, edge.markerEnd,
-        edge.style, edge.labelStyle,
+        position.sourcePosition, position.targetPosition, resolvedEdge.type,
+        resolvedEdge.label,
+        normalizeEdgeMarker(resolvedEdge.markerStart, this.onError),
+        normalizeEdgeMarker(resolvedEdge.markerEnd, this.onError),
+        resolvedEdge.style, resolvedEdge.labelStyle,
         getElevatedEdgeZIndex(
-          sourceNode, targetNode, edge.selected ?? false,
-          edge.zIndex ?? 0, this.elevateEdgesOnSelect,
+          sourceNode, targetNode, resolvedEdge.selected ?? false,
+          resolvedEdge.zIndex ?? 0, this.elevateEdgesOnSelect,
         ),
-        edge.ariaLabel,
-        edge.focusable ?? true,
-        edge.data,
+        resolvedEdge.ariaLabel,
+        resolvedEdge.focusable ?? true,
+        resolvedEdge.data,
         this.edgeRevision,
       ));
     });
@@ -1688,7 +1734,7 @@ export class FlowStore {
     if (edge === undefined ||
       !this.interactive ||
       !this.edgesReconnectable ||
-      edge.reconnectable === false) {
+      this.resolveEdgeOptions(edge).reconnectable === false) {
       return false;
     }
 

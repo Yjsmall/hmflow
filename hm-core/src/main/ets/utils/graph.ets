@@ -6,8 +6,8 @@
  */
 
 import {
-  Box, CoordinateExtent, FitViewOptions, Padding, PartialDimensions, Rect, Transform, Viewport,
-  XYPosition,
+  Box, CoordinateExtent, defaultNodeOrigin, FitViewOptions, NodeOrigin, Padding,
+  PartialDimensions, Rect, Transform, Viewport, XYPosition,
 } from '../types/general';
 import {
   FlowEdge, FlowEdgeData,
@@ -43,9 +43,12 @@ export function getIncomerIds(nodeId: string, edges: FlowEdge<FlowEdgeData>[]): 
 }
 
 /** Node position adjusted by its origin (top-left based). */
-export function getNodePositionWithOrigin(node: InternalNode): XYPosition {
-  const originX = node.origin?.x ?? 0;
-  const originY = node.origin?.y ?? 0;
+export function getNodePositionWithOrigin(
+  node: InternalNode,
+  nodeOrigin: NodeOrigin = defaultNodeOrigin(),
+): XYPosition {
+  const originX = node.origin?.x ?? nodeOrigin.x;
+  const originY = node.origin?.y ?? nodeOrigin.y;
   return {
     x: node.position.x - node.dimensionWidth * originX,
     y: node.position.y - node.dimensionHeight * originY,
@@ -78,6 +81,7 @@ function resolveAbsolutePosition(
   node: InternalNode,
   nodeLookup: NodeLookup,
   nodeExtent: CoordinateExtent | undefined,
+  nodeOrigin: NodeOrigin,
   resolved: Set<string>,
   resolving: Set<string>,
 ): boolean {
@@ -91,9 +95,9 @@ function resolveAbsolutePosition(
   resolving.add(node.id);
   const parent = node.parentId === undefined ? undefined : nodeLookup.get(node.parentId);
   const parentResolved = parent !== undefined && parent.id !== node.id
-    ? resolveAbsolutePosition(parent, nodeLookup, nodeExtent, resolved, resolving)
+    ? resolveAbsolutePosition(parent, nodeLookup, nodeExtent, nodeOrigin, resolved, resolving)
     : false;
-  const localPosition = getNodePositionWithOrigin(node);
+  const localPosition = getNodePositionWithOrigin(node, nodeOrigin);
   const dimensions: PartialDimensions = {
     width: node.dimensionWidth,
     height: node.dimensionHeight,
@@ -134,11 +138,12 @@ function resolveAbsolutePosition(
 export function updateAbsolutePositions(
   nodeLookup: NodeLookup,
   nodeExtent?: CoordinateExtent,
+  nodeOrigin: NodeOrigin = defaultNodeOrigin(),
 ): void {
   const resolved = new Set<string>();
   const resolving = new Set<string>();
   nodeLookup.forEach((node: InternalNode) => {
-    resolveAbsolutePosition(node, nodeLookup, nodeExtent, resolved, resolving);
+    resolveAbsolutePosition(node, nodeLookup, nodeExtent, nodeOrigin, resolved, resolving);
   });
 }
 
@@ -300,6 +305,7 @@ function expandParentRecursive(
   nodeLookup: NodeLookup,
   changedIds: Set<string>,
   expanding: Set<string>,
+  nodeOrigin: NodeOrigin,
 ): XYPosition {
   if (!node.expandParent || node.parentId === undefined || expanding.has(node.id)) {
     return nextPosition;
@@ -310,8 +316,8 @@ function expandParentRecursive(
   }
 
   expanding.add(node.id);
-  const childOriginX = node.origin?.x ?? 0;
-  const childOriginY = node.origin?.y ?? 0;
+  const childOriginX = node.origin?.x ?? nodeOrigin.x;
+  const childOriginY = node.origin?.y ?? nodeOrigin.y;
   const childLeft = nextPosition.x - node.dimensionWidth * childOriginX;
   const childTop = nextPosition.y - node.dimensionHeight * childOriginY;
   const leftGrowth = Math.min(childLeft, 0);
@@ -329,8 +335,8 @@ function expandParentRecursive(
     nextWidth !== parent.dimensionWidth || nextHeight !== parent.dimensionHeight) {
     const oldWidth = parent.dimensionWidth;
     const oldHeight = parent.dimensionHeight;
-    const parentOriginX = parent.origin?.x ?? 0;
-    const parentOriginY = parent.origin?.y ?? 0;
+    const parentOriginX = parent.origin?.x ?? nodeOrigin.x;
+    const parentOriginY = parent.origin?.y ?? nodeOrigin.y;
     parent.position = {
       x: parent.position.x + leftGrowth + (nextWidth - oldWidth) * parentOriginX,
       y: parent.position.y + topGrowth + (nextHeight - oldHeight) * parentOriginY,
@@ -353,7 +359,7 @@ function expandParentRecursive(
     }
 
     const expandedParentPosition = expandParentRecursive(
-      parent, parent.position, nodeLookup, changedIds, expanding,
+      parent, parent.position, nodeLookup, changedIds, expanding, nodeOrigin,
     );
     if (expandedParentPosition.x !== parent.position.x ||
       expandedParentPosition.y !== parent.position.y) {
@@ -375,6 +381,7 @@ export function expandParentForNode(
   nextPosition: XYPosition,
   nodeLookup: NodeLookup,
   nodeExtent?: CoordinateExtent,
+  nodeOrigin: NodeOrigin = defaultNodeOrigin(),
 ): ExpandParentResult {
   const node = nodeLookup.get(nodeId);
   const changedIds = new Set<string>();
@@ -382,9 +389,9 @@ export function expandParentForNode(
     return { position: nextPosition, changedNodeIds: [] };
   }
   const position = expandParentRecursive(
-    node, nextPosition, nodeLookup, changedIds, new Set<string>(),
+    node, nextPosition, nodeLookup, changedIds, new Set<string>(), nodeOrigin,
   );
-  updateAbsolutePositions(nodeLookup, nodeExtent);
+  updateAbsolutePositions(nodeLookup, nodeExtent, nodeOrigin);
   return {
     position,
     changedNodeIds: Array.from(changedIds),
@@ -400,14 +407,15 @@ export function calculateNodePosition(
   nextPosition: XYPosition,
   nodeLookup: NodeLookup,
   nodeExtent?: CoordinateExtent,
+  nodeOrigin: NodeOrigin = defaultNodeOrigin(),
 ): NodePositionResult | undefined {
   const node = nodeLookup.get(nodeId);
   if (!node) {
     return undefined;
   }
 
-  const originX = node.origin?.x ?? 0;
-  const originY = node.origin?.y ?? 0;
+  const originX = node.origin?.x ?? nodeOrigin.x;
+  const originY = node.origin?.y ?? nodeOrigin.y;
   const nodeWidth = node.dimensionWidth;
   const nodeHeight = node.dimensionHeight;
   const dimensions: PartialDimensions = {

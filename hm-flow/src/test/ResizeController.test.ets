@@ -125,5 +125,20 @@ export default function resizeControllerTest() {
       expect(controller.isActive).assertFalse();
       expect(nextStore.nodeLookup.get('parent')?.dimensionWidth).assertEqual(200);
     });
+
+    it('uses_flow_level_origin_when_node_has_no_override', 0, () => {
+      const store = makeResizeStore();
+      store.setNodeOrigin({ x: 0.5, y: 0.5 });
+      const controller = new ResizeController(store);
+
+      controller.start('parent', ResizeDirection.Right);
+      controller.update({ x: 20, y: 0 });
+
+      expect(store.nodeLookup.get('parent')?.position.x).assertEqual(110);
+      expect(store.nodeLookup.get('parent')?.positionAbsolute.x).assertEqual(0);
+      expect(store.nodeLookup.get('parent')?.dimensionWidth).assertEqual(220);
+      expect(store.nodeLookup.get('child')?.position.x).assertEqual(30);
+      controller.finish();
+    });
   });
 }

@@ -243,6 +243,54 @@ export default function subflowTest() {
       expect(store.nodeLookup.get('child')?.positionAbsolute.y).assertEqual(85);
     });
 
+    it('applies_and_refreshes_flow_level_node_origin', 0, () => {
+      const store = new FlowStore();
+      store.setNodes([
+        {
+          id: 'parent', position: { x: 100, y: 100 }, width: 100, height: 60,
+          data: data('parent'),
+        },
+        {
+          id: 'child', parentId: 'parent', position: { x: 30, y: 20 },
+          width: 20, height: 10, data: data('child'),
+        },
+        {
+          id: 'explicit', position: { x: 100, y: 100 }, width: 20, height: 10,
+          origin: { x: 0, y: 0 }, data: data('explicit'),
+        },
+      ]);
+
+      store.setNodeOrigin({ x: 0.5, y: 0.5 });
+      expect(store.nodeLookup.get('parent')?.positionAbsolute.x).assertEqual(50);
+      expect(store.nodeLookup.get('parent')?.positionAbsolute.y).assertEqual(70);
+      expect(store.nodeLookup.get('child')?.positionAbsolute.x).assertEqual(70);
+      expect(store.nodeLookup.get('child')?.positionAbsolute.y).assertEqual(85);
+      expect(store.nodeLookup.get('explicit')?.positionAbsolute.x).assertEqual(100);
+
+      store.updateNodePosition('child', { x: 40, y: 30 });
+      expect(store.nodeLookup.get('child')?.position.x).assertEqual(40);
+      expect(store.nodeLookup.get('child')?.positionAbsolute.x).assertEqual(80);
+      expect(store.nodeLookup.get('child')?.positionAbsolute.y).assertEqual(95);
+    });
+
+    it('reapplies_node_extent_to_existing_origin_adjusted_nodes', 0, () => {
+      const store = new FlowStore();
+      store.setNodeOrigin({ x: 0.5, y: 0.5 });
+      store.setNodes([{
+        id: 'node', position: { x: 100, y: 100 }, width: 20, height: 10,
+        data: data('node'),
+      }]);
+      expect(store.nodeLookup.get('node')?.positionAbsolute.x).assertEqual(90);
+
+      store.setNodeExtent({ minX: 0, minY: 0, maxX: 50, maxY: 50 });
+      expect(store.nodeLookup.get('node')?.positionAbsolute.x).assertEqual(30);
+      expect(store.nodeLookup.get('node')?.positionAbsolute.y).assertEqual(40);
+
+      store.setNodeExtent(undefined);
+      expect(store.nodeLookup.get('node')?.positionAbsolute.x).assertEqual(90);
+      expect(store.nodeLookup.get('node')?.positionAbsolute.y).assertEqual(95);
+    });
+
     it('clamps_child_to_parent_extent', 0, () => {
       const store = new FlowStore();
       store.setNodes([

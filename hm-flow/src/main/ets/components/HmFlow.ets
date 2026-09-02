@@ -1,11 +1,12 @@
 import {
-  ConnectionLineType, EdgePathItem, EdgeStyle, FitViewOptions, FlowEdge, FlowEdgeData,
+  ConnectionLineType, DefaultEdgeOptions, defaultNodeOrigin, EdgePathItem, EdgeStyle,
+  FitViewOptions, FlowEdge, FlowEdgeData,
   FlowNode, FlowNodeData, FlowStore,
   IsValidConnection, InternalNode, OnBeforeDelete, OnConnect, OnConnectEnd,
   OnConnectStart, OnDelete, OnEdgeClick, OnEdgesChange, OnEdgesDelete, OnError,
   OnMove, OnMoveEnd, OnMoveStart, OnNodeClick, OnNodeDrag, OnNodesChange,
   OnNodesDelete, OnPaneClick, OnReconnect, OnReconnectEnd, OnReconnectStart,
-  OnSelectionChange, OnSelectionDrag, OnSelectionEnd,
+  NodeOrigin, OnSelectionChange, OnSelectionDrag, OnSelectionEnd,
   ConnectionMode, CoordinateExtent, OnSelectionStart, Position, Rect, SelectionMode, SnapGrid,
   Viewport, infiniteExtent,
 } from 'hm-core';
@@ -63,6 +64,8 @@ export struct HmFlow {
   @Param snapToGrid: boolean = false;
   @Param snapGrid: SnapGrid = { x: 15, y: 15 };
   @Param nodeExtent: CoordinateExtent | undefined = undefined;
+  @Param nodeOrigin: NodeOrigin = defaultNodeOrigin();
+  @Param defaultEdgeOptions: DefaultEdgeOptions | undefined = undefined;
   @Param connectionMode: ConnectionMode = ConnectionMode.Strict;
   @Param connectionRadius: number = 20;
   @Param elevateNodesOnSelect: boolean = true;
@@ -172,6 +175,8 @@ export struct HmFlow {
     options.snapToGrid = this.snapToGrid;
     options.snapGrid = { x: this.snapGrid.x, y: this.snapGrid.y };
     options.nodeExtent = this.nodeExtent;
+    options.nodeOrigin = { x: this.nodeOrigin.x, y: this.nodeOrigin.y };
+    options.defaultEdgeOptions = this.defaultEdgeOptions;
     options.connectionMode = this.connectionMode;
     options.connectionRadius = this.connectionRadius;
     options.elevateNodesOnSelect = this.elevateNodesOnSelect;
@@ -203,7 +208,8 @@ export struct HmFlow {
   @Monitor(
     'minZoom', 'maxZoom', 'fitViewOnInit', 'fitViewOptions',
     'defaultViewport', 'viewport', 'translateExtent', 'selectionMode',
-    'snapToGrid', 'snapGrid', 'nodeExtent', 'connectionMode', 'connectionRadius',
+    'snapToGrid', 'snapGrid', 'nodeExtent', 'nodeOrigin', 'defaultEdgeOptions',
+    'connectionMode', 'connectionRadius',
     'elevateNodesOnSelect', 'elevateEdgesOnSelect',
     'autoPanOnNodeDrag', 'autoPanOnConnect',
     'autoPanOnSelection', 'autoPanSpeed', 'autoPanDistance', 'edgesReconnectable',

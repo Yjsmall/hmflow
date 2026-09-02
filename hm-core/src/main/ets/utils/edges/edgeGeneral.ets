@@ -7,7 +7,9 @@
  */
 
 import { Connection, Rect, Transform } from '../../types/general';
-import { FlowEdge, FlowEdgeData } from '../../types/edge';
+import {
+  DefaultEdgeOptions, EdgeMarker, EdgeMarkerType, FlowEdge, FlowEdgeData, MarkerType,
+} from '../../types/edge';
 import { InternalNode } from '../../types/node';
 import { boxToRect, getBoundsOfBoxes, getOverlappingArea, internalNodeToBox } from '../transform';
 
@@ -91,6 +93,54 @@ export function getElevatedEdgeZIndex(
   const targetZ = targetNode.parentId !== undefined ||
     (elevateOnSelect && targetNode.selected) ? targetNode.z : 0;
   return edgeZ + Math.max(sourceZ, targetZ);
+}
+
+/** Converts marker shortcuts into the single renderer-facing representation. */
+export function normalizeEdgeMarker(
+  marker: EdgeMarkerType | undefined,
+  onError?: (id: string, message: string) => void,
+): EdgeMarker | undefined {
+  if (marker === undefined) {
+    return undefined;
+  }
+  const resolved: EdgeMarker = typeof marker === 'string' ? { type: marker } : marker;
+  if (resolved.type !== MarkerType.Arrow && resolved.type !== MarkerType.ArrowClosed) {
+    onError?.('009', `[HmFlow] Marker type ${resolved.type} does not exist.`);
+    return undefined;
+  }
+  return resolved;
+}
+
+/** Applies defaults first and edge fields second, matching React Flow's spread order. */
+export function applyDefaultEdgeOptions(
+  edge: FlowEdge<FlowEdgeData>,
+  defaults?: DefaultEdgeOptions,
+): FlowEdge<FlowEdgeData> {
+  return {
+    id: edge.id,
+    type: edge.type ?? defaults?.type,
+    source: edge.source,
+    target: edge.target,
+    sourceHandle: edge.sourceHandle,
+    targetHandle: edge.targetHandle,
+    animated: edge.animated ?? defaults?.animated,
+    hidden: edge.hidden ?? defaults?.hidden,
+    deletable: edge.deletable ?? defaults?.deletable,
+    selectable: edge.selectable ?? defaults?.selectable,
+    reconnectable: edge.reconnectable ?? defaults?.reconnectable,
+    label: edge.label ?? defaults?.label,
+    labelStyle: edge.labelStyle ?? defaults?.labelStyle,
+    style: edge.style ?? defaults?.style,
+    pathOptions: edge.pathOptions ?? defaults?.pathOptions,
+    data: edge.data ?? defaults?.data,
+    selected: edge.selected,
+    markerStart: edge.markerStart ?? defaults?.markerStart,
+    markerEnd: edge.markerEnd ?? defaults?.markerEnd,
+    zIndex: edge.zIndex ?? defaults?.zIndex,
+    interactionWidth: edge.interactionWidth ?? defaults?.interactionWidth,
+    ariaLabel: edge.ariaLabel ?? defaults?.ariaLabel,
+    focusable: edge.focusable ?? defaults?.focusable,
+  };
 }
 
 /** Default edge id generator: `xy-edge__{source}{sourceHandle}-{target}{targetHandle}`. */

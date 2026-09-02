@@ -2,7 +2,7 @@ import {
   CoordinateExtent, NodeOrigin, Position, Viewport, XYPosition,
 } from './general';
 import {
-  EdgeLabelStyle, EdgeMarker, EdgePathOptions, EdgeStyle, FlowEdge, FlowEdgeData,
+  EdgeLabelStyle, EdgeMarkerType, EdgePathOptions, EdgeStyle, FlowEdge, FlowEdgeData,
 } from './edge';
 import {
   FlowNode, FlowNodeData, NodeExtentType, NodeHandle, NodeMeasured,
@@ -66,8 +66,8 @@ export interface FlowEdgeUpdate {
   label?: string;
   data?: FlowEdgeData;
   selected?: boolean;
-  markerStart?: EdgeMarker;
-  markerEnd?: EdgeMarker;
+  markerStart?: EdgeMarkerType;
+  markerEnd?: EdgeMarkerType;
   style?: EdgeStyle;
   labelStyle?: EdgeLabelStyle;
   pathOptions?: EdgePathOptions;
