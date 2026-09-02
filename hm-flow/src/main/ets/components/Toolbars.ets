@@ -11,21 +11,21 @@ export struct NodeToolbar {
   @Param toolbarOffset: number = 10;
 
   private screenLeft(): number {
-    return (this.node?.positionAbsolute.x ?? 0) * this.store.viewport.zoom +
-      this.store.viewport.x;
+    return (this.node?.positionAbsolute.x ?? 0) * this.store.renderTransform.zoom +
+      this.store.renderTransform.x;
   }
 
   private screenTop(): number {
-    return (this.node?.positionAbsolute.y ?? 0) * this.store.viewport.zoom +
-      this.store.viewport.y;
+    return (this.node?.positionAbsolute.y ?? 0) * this.store.renderTransform.zoom +
+      this.store.renderTransform.y;
   }
 
   private screenWidth(): number {
-    return (this.node?.dimensionWidth ?? 0) * this.store.viewport.zoom;
+    return (this.node?.dimensionWidth ?? 0) * this.store.renderTransform.zoom;
   }
 
   private screenHeight(): number {
-    return (this.node?.dimensionHeight ?? 0) * this.store.viewport.zoom;
+    return (this.node?.dimensionHeight ?? 0) * this.store.renderTransform.zoom;
   }
 
   private toolbarX(): number {
@@ -102,9 +102,10 @@ export struct EdgeToolbar {
       }
     }
     .position({
-      x: (this.edge?.labelX ?? 0) * this.store.viewport.zoom + this.store.viewport.x,
-      y: (this.edge?.labelY ?? 0) * this.store.viewport.zoom +
-        this.store.viewport.y + this.offsetY,
+      x: (this.edge?.labelX ?? 0) * this.store.renderTransform.zoom +
+        this.store.renderTransform.x,
+      y: (this.edge?.labelY ?? 0) * this.store.renderTransform.zoom +
+        this.store.renderTransform.y + this.offsetY,
     })
     .translate({ x: '-50%', y: '-100%' })
     .padding(6)

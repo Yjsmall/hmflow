@@ -28,7 +28,7 @@ struct NodeResizeHandle {
   private startRect: Rect = { x: 0, y: 0, width: 0, height: 0 };
 
   private handleSize(): number {
-    return 10 / this.store.viewport.zoom;
+    return 10 / this.store.renderTransform.zoom;
   }
 
   private handleX(): number {
@@ -94,10 +94,10 @@ struct NodeResizeHandle {
       .position({ x: this.handleX(), y: this.handleY() })
       .backgroundColor('#ffffff')
       .border({
-        width: 1.5 / this.store.viewport.zoom,
+        width: 1.5 / this.store.renderTransform.zoom,
         color: this.color,
       })
-      .borderRadius(2 / this.store.viewport.zoom)
+      .borderRadius(2 / this.store.renderTransform.zoom)
       .responseRegion({
         x: -this.handleSize(),
         y: -this.handleSize(),
@@ -120,7 +120,7 @@ struct NodeResizeHandle {
             if (this.node === undefined || !this.node.resizing) {
               return;
             }
-            const zoom = this.store.viewport.zoom;
+            const zoom = this.store.renderTransform.zoom;
             const rect = calculateNodeResize({
               startRect: this.startRect,
               direction: this.resizeDirection,
@@ -165,7 +165,7 @@ export struct NodeResizer {
         .width(this.node?.dimensionWidth ?? 0)
         .height(this.node?.dimensionHeight ?? 0)
         .border({
-          width: 1 / this.store.viewport.zoom,
+          width: 1 / this.store.renderTransform.zoom,
           color: this.color,
           style: BorderStyle.Dashed,
         })

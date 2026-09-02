@@ -97,7 +97,7 @@ struct EdgeReconnectHandle {
             if (!this.store.connection.inProgress) {
               return;
             }
-            const zoom = this.store.viewport.zoom;
+            const zoom = this.store.renderTransform.zoom;
             this.store.updateConnection({
               x: this.centerX() + event.offsetX / zoom,
               y: this.centerY() + event.offsetY / zoom,

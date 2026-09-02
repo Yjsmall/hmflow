@@ -395,9 +395,13 @@ HmFlow({
 ```bash
 # 编译
 hvigorw assembleApp --no-daemon
-# hm-core 单测（与原版 JS 实现数值对拍：坐标变换/边路径/changes/store）
-hvigorw test -p module=hm_core --no-daemon
+# Local Test（在 Windows/macOS DevEco 环境执行）
+hvigorw test -p module=hm_core -p coverage=false --no-daemon
+hvigorw test -p module=hm_flow -p coverage=false --no-daemon
 ```
+
+当前 Linux/WSL Previewer 不能执行 Local Test；分层边界、结果路径和诊断说明见
+[`tools/test/README.md`](tools/test/README.md)。
 
 真机连接后可以使用项目内的 UV 工具采集截图、布局树和应用日志：
 

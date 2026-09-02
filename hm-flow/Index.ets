@@ -23,3 +23,12 @@ export {
 export { Controls, ControlButton } from './src/main/ets/components/Controls';
 export { FlowPanel, PanelPosition } from './src/main/ets/components/Panel';
 export { ViewportPortal } from './src/main/ets/components/ViewportPortal';
+
+// framework-neutral interaction controllers
+export { FrameScheduler, IntervalFrameScheduler } from './src/main/ets/controllers/FrameScheduler';
+export { AutoPanController, OnAutoPan } from './src/main/ets/controllers/AutoPanController';
+export { CanvasGestureController } from './src/main/ets/controllers/CanvasGestureController';
+export { NodeDragController } from './src/main/ets/controllers/NodeDragController';
+export {
+  FlowController, FlowControllerEvents, FlowControllerOptions,
+} from './src/main/ets/controllers/FlowController';

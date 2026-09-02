@@ -41,7 +41,7 @@ export struct Controls {
         ControlButton({
           label: '＋',
           accessibilityLabel: '放大',
-          buttonEnabled: this.store.viewport.zoom < this.store.maxZoom,
+          buttonEnabled: this.store.renderTransform.zoom < this.store.maxZoom,
           action: () => {
             this.store.zoomIn();
             this.onZoomIn?.();
@@ -51,7 +51,7 @@ export struct Controls {
         ControlButton({
           label: '−',
           accessibilityLabel: '缩小',
-          buttonEnabled: this.store.viewport.zoom > this.store.minZoom,
+          buttonEnabled: this.store.renderTransform.zoom > this.store.minZoom,
           action: () => {
             this.store.zoomOut();
             this.onZoomOut?.();

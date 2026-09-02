@@ -71,7 +71,7 @@ export struct MiniMap {
   @Computed
   get viewportFlowRect(): Rect {
     return getViewportRect(
-      this.store.viewport.transform,
+      this.store.renderTransform,
       this.store.width,
       this.store.height,
     );

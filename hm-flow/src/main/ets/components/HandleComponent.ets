@@ -234,7 +234,7 @@ export struct HandleComponent {
               return;
             }
             // pointer = drag start anchor + screen delta / zoom (flow coords)
-            const zoom = this.store.viewport.zoom;
+            const zoom = this.store.renderTransform.zoom;
             this.store.updateConnection({
               x: this.store.connection.fromX + event.offsetX / zoom,
               y: this.store.connection.fromY + event.offsetY / zoom,

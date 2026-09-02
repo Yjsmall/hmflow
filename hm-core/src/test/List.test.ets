@@ -10,6 +10,7 @@ import edgeHitTestTest from './EdgeHitTest.test';
 import goldenParityTest from './GoldenParity.test';
 import edgeGeneralTest from './EdgeGeneral.test';
 import connectionsTest from './Connections.test';
+import coreBoundaryTest from './CoreBoundary.test';
 
 export default function testsuite() {
   transformTest();
@@ -24,4 +25,5 @@ export default function testsuite() {
   goldenParityTest();
   edgeGeneralTest();
   connectionsTest();
+  coreBoundaryTest();
 }

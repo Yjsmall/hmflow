@@ -12,6 +12,9 @@ import { BackgroundVariant } from './Background';
 import { Controls } from './Controls';
 import { FlowPanel, PanelPosition } from './Panel';
 import { ViewportPortal } from './ViewportPortal';
+import {
+  FlowController, FlowControllerEvents, FlowControllerOptions,
+} from '../controllers/FlowController';
 
 /**
  * HmFlow: the entry component, counterpart of <ReactFlow />.
@@ -52,7 +55,7 @@ export struct HmFlow {
   @Param snapGrid: SnapGrid = { x: 15, y: 15 };
   @Param nodeExtent: CoordinateExtent | undefined = undefined;
   @Param connectionMode: ConnectionMode = ConnectionMode.Strict;
-  @Param connectionRadius: number = 24;
+  @Param connectionRadius: number = 20;
   @Param elevateNodesOnSelect: boolean = true;
   @Param elevateEdgesOnSelect: boolean = false;
   @Param autoPanOnNodeDrag: boolean = true;
@@ -122,29 +125,37 @@ export struct HmFlow {
   @Event onMove?: OnMove;
   @Event onMoveEnd?: OnMoveEnd;
 
+  private controller: FlowController = new FlowController();
+
+  private controllerOptions(): FlowControllerOptions {
+    const options = new FlowControllerOptions();
+    options.minZoom = this.minZoom;
+    options.maxZoom = this.maxZoom;
+    options.fitViewOnInit = this.fitViewOnInit;
+    options.selectionMode = this.selectionMode;
+    options.snapToGrid = this.snapToGrid;
+    options.snapGrid = { x: this.snapGrid.x, y: this.snapGrid.y };
+    options.nodeExtent = this.nodeExtent;
+    options.connectionMode = this.connectionMode;
+    options.connectionRadius = this.connectionRadius;
+    options.elevateNodesOnSelect = this.elevateNodesOnSelect;
+    options.elevateEdgesOnSelect = this.elevateEdgesOnSelect;
+    options.autoPanOnNodeDrag = this.autoPanOnNodeDrag;
+    options.autoPanOnSelection = this.autoPanOnSelection;
+    options.autoPanSpeed = this.autoPanSpeed;
+    options.autoPanDistance = this.autoPanDistance;
+    options.onlyRenderVisibleElements = this.onlyRenderVisibleElements;
+    options.connectOnClick = this.connectOnClick;
+    options.isValidConnection = this.isValidConnection;
+    options.onBeforeDelete = this.onBeforeDelete;
+    options.edgesReconnectable = this.edgesReconnectable;
+    options.interactive = this.interactive;
+    options.keyboardAccessible = this.keyboardAccessible;
+    return options;
+  }
+
   private syncStoreOptions(): void {
-    this.store.minZoom = this.minZoom;
-    this.store.maxZoom = this.maxZoom;
-    this.store.fitViewOnInit = this.fitViewOnInit;
-    this.store.selectionMode = this.selectionMode;
-    this.store.snapToGrid = this.snapToGrid;
-    this.store.snapGrid = { x: this.snapGrid.x, y: this.snapGrid.y };
-    this.store.nodeExtent = this.nodeExtent;
-    this.store.connectionMode = this.connectionMode;
-    this.store.connectionRadius = this.connectionRadius;
-    this.store.setElevateNodesOnSelect(this.elevateNodesOnSelect);
-    this.store.elevateEdgesOnSelect = this.elevateEdgesOnSelect;
-    this.store.autoPanOnNodeDrag = this.autoPanOnNodeDrag;
-    this.store.autoPanOnSelection = this.autoPanOnSelection;
-    this.store.autoPanSpeed = this.autoPanSpeed;
-    this.store.autoPanDistance = this.autoPanDistance;
-    this.store.onlyRenderVisibleElements = this.onlyRenderVisibleElements;
-    this.store.connectOnClick = this.connectOnClick;
-    this.store.isValidConnection = this.isValidConnection;
-    this.store.onBeforeDelete = this.onBeforeDelete;
-    this.store.edgesReconnectable = this.edgesReconnectable;
-    this.store.interactive = this.interactive;
-    this.store.keyboardAccessible = this.keyboardAccessible;
+    this.controller.syncOptions(this.controllerOptions());
   }
 
   @Monitor(
@@ -163,38 +174,39 @@ export struct HmFlow {
   private syncStoreCallbacks(): void {
     // @Event is not a reliable @Monitor dependency. Keep dispatchers in the
     // store that resolve the current event property when they are invoked.
-    this.store.onNodesChange = (changes) => this.onNodesChange?.(changes);
-    this.store.onEdgesChange = (changes) => this.onEdgesChange?.(changes);
-    this.store.onConnect = (connection) => this.onConnect?.(connection);
-    this.store.onConnectStart = (params) => this.onConnectStart?.(params);
-    this.store.onConnectEnd = (connection) => this.onConnectEnd?.(connection);
-    this.store.onReconnect = (oldEdge, newConnection) =>
+    const events = new FlowControllerEvents();
+    events.onNodesChange = (changes) => this.onNodesChange?.(changes);
+    events.onEdgesChange = (changes) => this.onEdgesChange?.(changes);
+    events.onConnect = (connection) => this.onConnect?.(connection);
+    events.onConnectStart = (params) => this.onConnectStart?.(params);
+    events.onConnectEnd = (connection) => this.onConnectEnd?.(connection);
+    events.onReconnect = (oldEdge, newConnection) =>
       this.onReconnect?.(oldEdge, newConnection);
-    this.store.onReconnectStart = (edge, endpoint) =>
+    events.onReconnectStart = (edge, endpoint) =>
       this.onReconnectStart?.(edge, endpoint);
-    this.store.onReconnectEnd = (edge, endpoint, successful) =>
+    events.onReconnectEnd = (edge, endpoint, successful) =>
       this.onReconnectEnd?.(edge, endpoint, successful);
-    this.store.onNodeResizeStart = (nodeId, rect) =>
+    events.onNodeResizeStart = (nodeId, rect) =>
       this.onNodeResizeStart?.(nodeId, rect);
-    this.store.onNodeResize = (nodeId, rect) => this.onNodeResize?.(nodeId, rect);
-    this.store.onNodeResizeEnd = (nodeId, rect) => this.onNodeResizeEnd?.(nodeId, rect);
-    this.store.onNodeDragStart = (node, nodes) => this.onNodeDragStart?.(node, nodes);
-    this.store.onNodeDrag = (node, nodes) => this.onNodeDrag?.(node, nodes);
-    this.store.onNodeDragStop = (node, nodes) => this.onNodeDragStop?.(node, nodes);
-    this.store.onSelectionChange = (selection) => this.onSelectionChange?.(selection);
-    this.store.onSelectionStart = () => this.onSelectionStart?.();
-    this.store.onSelectionEnd = (selection) => this.onSelectionEnd?.(selection);
-    this.store.onNodesDelete = (deletedNodes) => this.onNodesDelete?.(deletedNodes);
-    this.store.onEdgesDelete = (deletedEdges) => this.onEdgesDelete?.(deletedEdges);
-    this.store.onDelete = (result) => this.onDelete?.(result);
-    this.store.onMoveStart = (viewport) => this.onMoveStart?.(viewport);
-    this.store.onMove = (viewport) => this.onMove?.(viewport);
-    this.store.onMoveEnd = (viewport) => this.onMoveEnd?.(viewport);
+    events.onNodeResize = (nodeId, rect) => this.onNodeResize?.(nodeId, rect);
+    events.onNodeResizeEnd = (nodeId, rect) => this.onNodeResizeEnd?.(nodeId, rect);
+    events.onNodeDragStart = (node, nodes) => this.onNodeDragStart?.(node, nodes);
+    events.onNodeDrag = (node, nodes) => this.onNodeDrag?.(node, nodes);
+    events.onNodeDragStop = (node, nodes) => this.onNodeDragStop?.(node, nodes);
+    events.onSelectionChange = (selection) => this.onSelectionChange?.(selection);
+    events.onSelectionStart = () => this.onSelectionStart?.();
+    events.onSelectionEnd = (selection) => this.onSelectionEnd?.(selection);
+    events.onNodesDelete = (deletedNodes) => this.onNodesDelete?.(deletedNodes);
+    events.onEdgesDelete = (deletedEdges) => this.onEdgesDelete?.(deletedEdges);
+    events.onDelete = (result) => this.onDelete?.(result);
+    events.onMoveStart = (viewport) => this.onMoveStart?.(viewport);
+    events.onMove = (viewport) => this.onMove?.(viewport);
+    events.onMoveEnd = (viewport) => this.onMoveEnd?.(viewport);
+    this.controller.bindEvents(events);
   }
 
   private syncStoreElements(): void {
-    this.store.setNodes(this.nodes);
-    this.store.setEdges(this.edges);
+    this.controller.syncElements(this.nodes, this.edges);
   }
 
   @Monitor('nodes', 'edges')
@@ -204,15 +216,21 @@ export struct HmFlow {
 
   @Monitor('store')
   onStoreParamChange(): void {
+    this.controller.setStore(this.store);
     this.syncStoreOptions();
     this.syncStoreCallbacks();
     this.syncStoreElements();
   }
 
   aboutToAppear(): void {
+    this.controller.setStore(this.store);
     this.syncStoreOptions();
     this.syncStoreCallbacks();
     this.syncStoreElements();
+  }
+
+  aboutToDisappear(): void {
+    this.controller.dispose();
   }
 
   build() {

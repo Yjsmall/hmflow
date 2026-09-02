@@ -1,10 +1,10 @@
 import {
-  AutoPanResult, calcAutoPan, Dimensions, EdgePathItem, FlowStore, InternalNode,
-  Position, SelectionMode, Transform, XYPosition,
+  EdgePathItem, FlowStore, InternalNode, Position, SelectionMode, XYPosition,
 } from 'hm-core';
 import { ViewportComponent } from './ViewportComponent';
 import { Background, BackgroundVariant } from './Background';
 import { ToolbarOverlay } from './Toolbars';
+import { CanvasGestureController } from '../controllers/CanvasGestureController';
 
 /**
  * Measures the canvas, hosts the viewport and the canvas-level gestures.
@@ -38,51 +38,20 @@ export struct GraphView {
   @Param backgroundGap: number = 24;
   @Param backgroundPatternColor: string = '#d4d4d4';
 
-  /** Viewport transform captured when a pan/pinch gesture starts. */
-  private gestureStartTransform: Transform = { x: 0, y: 0, zoom: 1 };
-  private selectionPointer: XYPosition = { x: 0, y: 0 };
-  private selectionAutoPanTimer: number = -1;
-  private selectionAutoPanViewportActive: boolean = false;
+  private gestureController: CanvasGestureController =
+    new CanvasGestureController(new FlowStore());
+
+  aboutToAppear(): void {
+    this.gestureController.setStore(this.store);
+  }
+
+  @Monitor('store')
+  onStoreChange(): void {
+    this.gestureController.setStore(this.store);
+  }
 
   aboutToDisappear(): void {
-    this.stopSelectionAutoPan();
-  }
-
-  private startSelectionAutoPan(): void {
-    this.stopSelectionAutoPan();
-    if (!this.store.autoPanOnSelection) {
-      return;
-    }
-    this.selectionAutoPanTimer = setInterval(() => {
-      if (this.store.userSelectionRect === undefined) {
-        return;
-      }
-      const bounds: Dimensions = { width: this.store.width, height: this.store.height };
-      const movement: AutoPanResult = calcAutoPan(
-        this.selectionPointer,
-        bounds,
-        this.store.autoPanSpeed,
-        this.store.autoPanDistance,
-      );
-      if (movement.x !== 0 || movement.y !== 0) {
-        if (!this.selectionAutoPanViewportActive) {
-          this.selectionAutoPanViewportActive = true;
-          this.store.beginViewportChange();
-        }
-        this.store.panBy(movement);
-      }
-    }, 16);
-  }
-
-  private stopSelectionAutoPan(): void {
-    if (this.selectionAutoPanTimer >= 0) {
-      clearInterval(this.selectionAutoPanTimer);
-      this.selectionAutoPanTimer = -1;
-    }
-    if (this.selectionAutoPanViewportActive) {
-      this.selectionAutoPanViewportActive = false;
-      this.store.endViewportChange();
-    }
+    this.gestureController.dispose();
   }
 
   /** Pointer position relative to this component (vp). */
@@ -137,7 +106,7 @@ export struct GraphView {
       x: finger.localX,
       y: finger.localY,
     });
-    const hitSlop = 16 / this.store.viewport.zoom;
+    const hitSlop = 16 / this.store.renderTransform.zoom;
     return this.store.visibleNodes.some((node: InternalNode) => {
       const left = node.positionAbsolute.x - hitSlop;
       const top = node.positionAbsolute.y - hitSlop;
@@ -215,77 +184,35 @@ export struct GraphView {
         PanGesture({ fingers: 1, distance: 1 })
           .tag('hmflow-canvas-pan')
           .onActionStart((event: GestureEvent) => {
-            if (!this.store.interactive) {
-              return;
-            }
-            if (this.selectMode && this.store.interactive) {
-              this.selectionPointer = this.eventLocalPoint(event);
-              this.store.startSelection(this.selectionPointer);
-              this.startSelectionAutoPan();
-            } else {
-              this.gestureStartTransform = this.store.viewport.transform;
-              this.store.beginViewportChange();
-            }
+            this.gestureController.startPan(this.eventLocalPoint(event), this.selectMode);
           })
           .onActionUpdate((event: GestureEvent) => {
-            if (!this.store.interactive) {
-              return;
-            }
-            if (this.selectMode && this.store.interactive) {
-              this.selectionPointer = this.eventLocalPoint(event);
-              this.store.updateSelection(this.selectionPointer);
-            } else {
-              this.store.setTransform({
-                x: this.gestureStartTransform.x + event.offsetX,
-                y: this.gestureStartTransform.y + event.offsetY,
-                zoom: this.gestureStartTransform.zoom,
-              });
-            }
+            this.gestureController.updatePan(
+              { x: event.offsetX, y: event.offsetY },
+              this.eventLocalPoint(event),
+            );
           })
           .onActionEnd((_event: GestureEvent) => {
-            if (!this.store.interactive) {
-              return;
-            }
-            if (this.selectMode && this.store.interactive) {
-              this.stopSelectionAutoPan();
-              this.store.endSelection(this.selectionMode === SelectionMode.Partial);
-            } else {
-              this.store.endViewportChange();
-            }
+            this.gestureController.endPan(this.selectionMode);
           })
           .onActionCancel(() => {
-            if (!this.store.interactive) {
-              return;
-            }
-            if (this.selectMode && this.store.interactive) {
-              this.stopSelectionAutoPan();
-              this.store.cancelSelection();
-            } else {
-              this.store.endViewportChange();
-            }
+            this.gestureController.cancelPan();
           }),
         PinchGesture({ fingers: 2 })
           .onActionStart((_event: GestureEvent) => {
-            if (!this.store.interactive) {
-              return;
-            }
-            this.gestureStartTransform = this.store.viewport.transform;
-            this.store.beginViewportChange();
+            this.gestureController.startPinch();
           })
           .onActionUpdate((event: GestureEvent) => {
-            if (!this.store.interactive) {
-              return;
-            }
-            this.store.pinchTo(event.scale, {
+            this.gestureController.updatePinch(event.scale, {
               x: event.pinchCenterX,
               y: event.pinchCenterY,
-            }, this.gestureStartTransform);
+            });
           })
           .onActionEnd((_event: GestureEvent) => {
-            this.store.endViewportChange();
+            this.gestureController.endPinch();
           })
           .onActionCancel(() => {
-            this.store.endViewportChange();
+            this.gestureController.endPinch();
           }),
       )
     )

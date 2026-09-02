@@ -83,7 +83,9 @@
 1. **其余手势组合实测**：核心节点/画布/Handle/reconnect 仲裁已在真机修正；仍需覆盖双指缩放过程中叠加节点触摸、系统返回手势等边界组合。
 2. **大图性能**：>500 节点时 `visibleNodes` 的 ForEach 需升级 LazyForEach；`edgePaths` @Computed 在拖拽时是 O(边数) 全量重算，可再优化为增量。
 3. **controlled 模式完整 demo**：数据隔离、回调更新和拖拽取消回路已有单测/编译验证，但当前 demo 仍以非受控模式为主，缺少宿主数据作为唯一事实源的完整交互样例。
-4. **测试缺口**：hm-flow 组件层无自动化 UI 测试；原版 playwright e2e 未迁移（鸿蒙侧可用 ohosTest + 模拟器替代）。
+4. **测试缺口**：hm-flow 的 Store 同步、画布手势、节点拖动和 autoPan 已提取为
+   Controller 并有本地单测；ArkUI 渲染与原版 playwright e2e 尚需迁移到
+   ohosTest + 模拟器。
 5. **MiniMap 真机交互**：点击/拖动已通过编译与纯坐标单测，仍需在真机确认其手势是否完全阻断底层画布 PanGesture。
 6. **autoPan 真机验证**：reconnect 已完成真机回归；定时器驱动的持续平移仍需长时间拖动测试帧率。
 7. **NodeResizer / Toolbar 边界验证**：基础触摸命中与浮层已完成真机回归；仍需覆盖极限 zoom 和系统字体缩放布局。
@@ -92,19 +94,19 @@
 
 ## 六、100% 等价路线图（2026-09-02 审查产出）
 
-> 三项工程基线已完成：git 仓库（签名口令隔离）、hm-flow 测试链路修复
-> （`hvigorw test` 三模块 96 用例全绿）、真机部署验证（.device-test/post-git-baseline）。
+> 历史工程基线记录：git 仓库（签名口令隔离）、当时的三模块测试结果和真机部署
+> 验证（.device-test/post-git-baseline）。当前宿主 runner 状态见 §7.3。
 > 本节按优先级列出与 reactflow 原版（packages/system + packages/react）的剩余差距，
 > 完成即达成"组件级 100% 等价"。对拍基准一律取自 `reactflow/packages/*/dist/esm` 黄金值。
 
-### 6.1 默认值对齐（半天，等价性 bug）
+### 6.1 默认值对齐（已完成）
 
 | 项 | 现值 | 原版值 | 位置 |
 |---|---|---|---|
-| connectionRadius | 24 | 20 | hm-core FlowStore.ets:164 |
-| elevateEdgesOnSelect | false | true | hm-core FlowStore.ets:147 |
-| resize minWidth/minHeight | 10 | 0 | hm-core utils/resize.ets:63-66 |
-| setCenter 默认 zoom | 当前 zoom | maxZoom | hm-core FlowStore.ets:751 |
+| connectionRadius | 20 | 20 | HmFlow.ets / FlowStore.ets |
+| elevateEdgesOnSelect（公共组件默认值） | false | false | HmFlow.ets |
+| resize minWidth/minHeight | 10 | 10 | hm-core utils/resize.ets |
+| setCenter 默认 zoom | maxZoom | maxZoom | hm-core FlowStore.ets |
 
 - 同步把 constants.ts 的 16 条 errorMessages 补齐为常量表（现仅内联 3 条）。
 
@@ -120,8 +122,8 @@
    现逐节点独立 clamp 会破坏组内相对位置。
 4. **resize 子节点补偿 + extent:parent 约束 🔴**：top/left 缩放时补偿子节点
    绝对位置（对照 XYResizer.ts:194-215），父容器缩放子节点不漂移。
-5. **拖拽过程实时受控变更 🔴**：对齐原版 updateNodePositions 逐帧
-   triggerNodeChanges 语义（现仅 dragStop 提交一次），受控宿主可做拖拽联动。
+5. **拖拽过程实时受控变更 ✅**：NodeDragController 已对齐原版
+   updateNodePositions，逐帧发送 `dragging=true`，结束前发送 `dragging=false`。
 6. **autoPanOnConnect 🟡**：连线拖至边缘自动滚屏（对照 XYHandle.ts:81-89）。
 7. **connectionDragThreshold / nodeDragThreshold 🟡**：现为 PanGesture distance:1
    写死（NodeWrapper.ets:215），补阈值参数区分 tap 与 drag。
@@ -146,9 +148,9 @@
 
 ### 6.4 架构对齐（配合"当组件用"的目标）
 
-1. **FlowStore 拆分（1594 行 → 按原版职责域）**：connection / viewport /
-   selection / drag 四个行为域拆为协作类，FlowStore 保持为门面（对外 API 不变，
-   宿主无感）。对齐原版 store + XYDrag/XYHandle/XYPanZoom/XYResizer 的分界。
+1. **FlowStore 行为域拆分（进行中）**：已新增 FlowController、
+   CanvasGestureController、NodeDragController、AutoPanController 和可注入
+   FrameScheduler；FlowStore 保持门面。connection / resize 后续继续按同一模式提取。
 2. **主题常量集中**：#1a73e8×11、24×11、键码 23/62/66 等抽到
    `hm-flow/src/main/ets/theme.ets`，与 constants.ts 对齐命名。
 3. **错误回调透出**：FlowStore.onError 以 @Event 暴露到 HmFlow props。
@@ -187,16 +189,16 @@
   - parity_zoom_controls.py：Controls 缩放与复原 ✅
   - parity_fitview.py：画布平移后 fitView 找回全部节点 ✅
 - **默认值对齐（§6.1 提前完成）**：connectionRadius 24→20、
-  elevateEdgesOnSelect false→true、setCenter 默认 zoom→maxZoom
+  elevateEdgesOnSelect 公共默认值确认为 false、setCenter 默认 zoom→maxZoom
   （minWidth/minHeight 10 经核实与原版 NodeResizeControl 一致，不改）。
-- **指标**：单测 94→175（hm-core），三模块 177 全绿；行覆盖 84.6%→89.5%，
+- **历史指标**：单测 94→175（hm-core），当时记录三模块 177 全绿；行覆盖 84.6%→89.5%，
   函数 73.4%→79.0%，分支 61.0%→71.0%（剩余 0% 文件均为纯类型声明）。
 - **真机 bug 修复**：`updateNodeMeasured` + `NodeWrapper.onAreaChange` 增加
   0 尺寸防护——ArkUI 对被裁剪出视口的组件上报 0 面积，原实现会把 measured
   清零导致 fitView/MiniMap/边路由丢节点（原版 DOM ResizeObserver 无此问题，
   属平台差异适配），附回归单测。
 
-### 7.2 新发现 bug：autoPan 拖拽后 fitView 渲染不更新 🔴
+### 7.2 autoPan 拖拽后 fitView 渲染不更新（代码修复，待真机复验）
 
 - **现象**：把节点向屏幕边缘拖动触发 autoPan 后点「适」，store 视口已更新为
   正确的 fitView 结果，但画布渲染仍停留在拖拽时的旧变换，被拖节点不回屏
@@ -208,10 +210,23 @@
 - **复现**：fresh_start → drag_text('Input', -320, -220, velocity=300) →
   tap '适'。日志证据：.device-test/diag-log3/（fitView 输出视口
   (311.7,220.3,1.035) 可容纳节点，截图渲染仍是拖拽时旧变换）。
-- **怀疑方向**：ViewportComponent 的 `.offset()`/.scale() 对
-  `store.viewport`（@ObservedV2 嵌套 @Trace）在 begin/endViewportChange
-  事务中的刷新时机；或 autoPan 的 16ms setInterval 高频写入与渲染合帧的
-  竞争。下一步：在 ViewportComponent 上加 @Monitor('store.viewport.x'...)
-  （Background.ets 已有同款写法）强制刷新，或把 offset/scale 改为
-  @Computed 中转。
-- **规避**：parity_fitview.py 目前用画布平移场景（不触发 autoPan）。
+- **修复**：FlowStore 新增顶层 `@Trace renderTransform`，每次 viewport 提交时
+  原子替换；ViewportComponent、Background、MiniMap、Toolbar、Resizer 等渲染
+  消费者统一订阅该投影，避免嵌套字段与 16ms 定时器合帧竞争。
+- **测试**：可控 FrameScheduler 已覆盖 autoPan 位移补偿、viewport 生命周期、
+  timer 清理，以及 autoPan 后 fitView 的 renderTransform 一致性。
+- **待办**：移除 parity_fitview.py 的普通平移规避，恢复原 autoPan 复现步骤后真机复验。
+
+### 7.3 Controller 与契约测试（2026-09-02）
+
+- HmFlow 公共参数、元素、事件桥接和 Store 替换由 FlowController 管理；旧 Store
+  在切换和销毁时解绑组件回调。
+- GraphView/NodeWrapper 只负责 ArkUI 事件适配，手势状态机和 timer 生命周期可在
+  本地 Hypium 测试中确定性驱动。
+- 新增 hm-core 6 个边界测试与 hm-flow 9 个 Controller 测试；两模块测试源码均通过
+  UnitTestArkTS。官方 Local Test 命令应使用 `-p module=hm_flow`，不能带
+  `@default`。当前 HarmonyOS 26.0.0 Linux Previewer 明确报告
+  `JsApp::Run ability start failed.Linux is not supported.`；Hvigor 未处理其提前退出，
+  因而只打印 `Linux` 后持续等待。这些用例需在 Windows/macOS DevEco 环境执行并以
+  `.test/default/intermediates/test/coverage_data/test_result.txt` 为准，不能把仅编译
+  通过记录为运行全绿。ArkUI/系统 API/真实手势继续由 ohosTest 与真机 parity 覆盖。

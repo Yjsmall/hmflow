@@ -122,6 +122,8 @@ export class FlowStore {
   connectionLookup: ConnectionLookup = new Map<string, Map<string, HandleConnection>>();
 
   @Trace viewport: ViewportState = new ViewportState();
+  /** Atomically replaced projection consumed by ArkUI render components. */
+  @Trace renderTransform: Transform = { x: 0, y: 0, zoom: 1 };
   @Trace connection: ConnectionState = new ConnectionState();
 
   /** Canvas size in vp, written by GraphView's onAreaChange. */
@@ -710,11 +712,16 @@ export class FlowStore {
     this.onMove?.(this.getViewport());
   }
 
+  private syncRenderTransform(): void {
+    this.renderTransform = this.viewport.transform;
+  }
+
   panBy(delta: XYPosition): void {
     const startedHere = !this.viewportChangeInProgress;
     this.beginViewportChange();
     this.viewport.x += delta.x;
     this.viewport.y += delta.y;
+    this.syncRenderTransform();
     this.emitViewportChange();
     if (startedHere) {
       this.endViewportChange();
@@ -748,6 +755,7 @@ export class FlowStore {
     this.viewport.x = transform.x;
     this.viewport.y = transform.y;
     this.viewport.zoom = zoom;
+    this.syncRenderTransform();
     this.emitViewportChange();
     if (startedHere) {
       this.endViewportChange();
@@ -806,6 +814,7 @@ export class FlowStore {
     this.viewport.x = center.x - (center.x - startTransform.x) * ratio;
     this.viewport.y = center.y - (center.y - startTransform.y) * ratio;
     this.viewport.zoom = nextZoom;
+    this.syncRenderTransform();
     this.emitViewportChange();
     if (startedHere) {
       this.endViewportChange();
@@ -1262,7 +1271,7 @@ export class FlowStore {
     }
 
     const screenRect: Rect = { x: 0, y: 0, width: this.width, height: this.height };
-    const visible = getNodesInside(this.nodeLookup, screenRect, this.viewport.transform, true);
+    const visible = getNodesInside(this.nodeLookup, screenRect, this.renderTransform, true);
     return visible.sort((a: InternalNode, b: InternalNode) => a.z - b.z);
   }
 
@@ -1577,6 +1586,9 @@ export class FlowStore {
   }
 
   cancelConnection(): void {
+    if (!this.connection.inProgress) {
+      return;
+    }
     const reconnectEdgeId = this.connection.reconnectEdgeId;
     const reconnectEndpoint = this.connection.reconnectEndpoint;
     const oldEdge = reconnectEdgeId === undefined ? undefined : this.edgeLookup.get(reconnectEdgeId);

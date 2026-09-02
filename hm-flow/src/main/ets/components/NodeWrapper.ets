@@ -1,8 +1,8 @@
 import {
-  AutoPanResult, calcAutoPan, copyNode, Dimensions, FlowNode, FlowNodeData,
-  FlowStore, InternalNode, NodeChange, NodeChangeType, NodePositionChange, XYPosition,
+  FlowStore, InternalNode, XYPosition,
 } from 'hm-core';
 import { DefaultNode } from './DefaultNode';
+import { NodeDragController } from '../controllers/NodeDragController';
 
 /**
  * Positions a node inside the viewport (flow coordinates) and reports its
@@ -20,14 +20,8 @@ export struct NodeWrapper {
   @Param node: InternalNode | undefined = undefined;
   @Param nodeTypes: Record<string, WrappedBuilder<[InternalNode]>> = {};
 
-  /** Positions of all dragged nodes captured at drag start (flow coords). */
-  private dragStartPositions: Map<string, XYPosition> = new Map<string, XYPosition>();
   private dragPointer: XYPosition = { x: 0, y: 0 };
-  private dragDelta: XYPosition = { x: 0, y: 0 };
-  private autoPanFlowOffset: XYPosition = { x: 0, y: 0 };
-  private autoPanTimer: number = -1;
-  private autoPanViewportActive: boolean = false;
-  private dragActive: boolean = false;
+  private dragController: NodeDragController = new NodeDragController(new FlowStore());
 
   private wrapperWidth(): number {
     const width = this.node?.dimensionWidth ?? 0;
@@ -39,8 +33,17 @@ export struct NodeWrapper {
     return height > 0 ? height : 40;
   }
 
+  aboutToAppear(): void {
+    this.dragController.setStore(this.store);
+  }
+
+  @Monitor('store')
+  onStoreChange(): void {
+    this.dragController.setStore(this.store);
+  }
+
   aboutToDisappear(): void {
-    this.finishDrag();
+    this.dragController.dispose();
   }
 
   private pointerInCanvas(event: GestureEvent): XYPosition {
@@ -51,74 +54,6 @@ export struct NodeWrapper {
       x: event.fingerList[0].globalX - this.store.canvasGlobalX,
       y: event.fingerList[0].globalY - this.store.canvasGlobalY,
     };
-  }
-
-  private updateDraggedNodes(): void {
-    this.store.moveNodesBy(this.dragStartPositions, {
-      x: this.dragDelta.x + this.autoPanFlowOffset.x,
-      y: this.dragDelta.y + this.autoPanFlowOffset.y,
-    });
-  }
-
-  private startAutoPan(): void {
-    this.stopAutoPan();
-    if (!this.store.autoPanOnNodeDrag) {
-      return;
-    }
-    this.autoPanTimer = setInterval(() => {
-      if (this.node === undefined || !this.node.dragging) {
-        return;
-      }
-      const bounds: Dimensions = { width: this.store.width, height: this.store.height };
-      const movement: AutoPanResult = calcAutoPan(
-        this.dragPointer,
-        bounds,
-        this.store.autoPanSpeed,
-        this.store.autoPanDistance,
-      );
-      if (movement.x === 0 && movement.y === 0) {
-        return;
-      }
-      if (!this.autoPanViewportActive) {
-        this.autoPanViewportActive = true;
-        this.store.beginViewportChange();
-      }
-      this.store.panBy(movement);
-      const zoom = this.store.viewport.zoom;
-      this.autoPanFlowOffset.x -= movement.x / zoom;
-      this.autoPanFlowOffset.y -= movement.y / zoom;
-      this.updateDraggedNodes();
-    }, 16);
-  }
-
-  private stopAutoPan(): void {
-    if (this.autoPanTimer >= 0) {
-      clearInterval(this.autoPanTimer);
-      this.autoPanTimer = -1;
-    }
-    if (this.autoPanViewportActive) {
-      this.autoPanViewportActive = false;
-      this.store.endViewportChange();
-    }
-  }
-
-  private eventNode(node: InternalNode): FlowNode<FlowNodeData> {
-    const eventNode = copyNode(node.userNode);
-    eventNode.position = { x: node.position.x, y: node.position.y };
-    eventNode.selected = node.selected;
-    eventNode.dragging = node.dragging;
-    return eventNode;
-  }
-
-  private eventDraggedNodes(): FlowNode<FlowNodeData>[] {
-    const nodes: FlowNode<FlowNodeData>[] = [];
-    this.dragStartPositions.forEach((_position: XYPosition, id: string) => {
-      const node = this.store.nodeLookup.get(id);
-      if (node !== undefined) {
-        nodes.push(this.eventNode(node));
-      }
-    });
-    return nodes;
   }
 
   private accessibilityLabel(): string {
@@ -136,44 +71,6 @@ export struct NodeWrapper {
       this.store.toggleNodeSelected(this.node.id);
       event.stopPropagation();
     }
-  }
-
-  private emitDragEnd(): void {
-    const changes: NodeChange<FlowNodeData>[] = [];
-    this.dragStartPositions.forEach((_start: XYPosition, id: string) => {
-      const moved = this.store.nodeLookup.get(id);
-      if (moved !== undefined) {
-        const change: NodePositionChange = {
-          id,
-          type: NodeChangeType.Position,
-          position: { x: moved.position.x, y: moved.position.y },
-          dragging: false,
-        };
-        changes.push(change);
-      }
-    });
-    if (changes.length > 0) {
-      this.store.applyNodeChangesToStore(changes);
-    }
-  }
-
-  /** Commit the last visible drag position for both end and cancellation. */
-  private finishDrag(): void {
-    this.stopAutoPan();
-    if (!this.dragActive) {
-      return;
-    }
-    this.dragActive = false;
-    if (this.node !== undefined) {
-      this.node.dragging = false;
-      this.store.onNodeDragStop?.(
-        this.eventNode(this.node),
-        this.eventDraggedNodes(),
-      );
-    }
-    // A cancelled recognizer may already have moved internal nodes. Emitting
-    // their final positions keeps a controlled host on the same state.
-    this.emitDragEnd();
   }
 
   build() {
@@ -216,48 +113,24 @@ export struct NodeWrapper {
       // which turns a node drag into a viewport pan.
       PanGesture({ fingers: 1, distance: 1 })
         .onActionStart((event: GestureEvent) => {
-          if (this.node === undefined || !this.node.draggable || !this.store.interactive) {
+          if (this.node === undefined) {
             return;
           }
-          // dragging a selected node moves the whole selection
-          if (this.node.selected) {
-            this.dragStartPositions = this.store.snapshotSelectedPositions();
-          } else {
-            this.dragStartPositions = new Map<string, XYPosition>();
-            this.dragStartPositions.set(this.node.id, {
-              x: this.node.position.x,
-              y: this.node.position.y,
-            });
-          }
           this.dragPointer = this.pointerInCanvas(event);
-          this.dragDelta = { x: 0, y: 0 };
-          this.autoPanFlowOffset = { x: 0, y: 0 };
-          this.node.dragging = true;
-          this.dragActive = true;
-          this.startAutoPan();
-          this.store.onNodeDragStart?.(
-            this.eventNode(this.node),
-            this.eventDraggedNodes(),
-          );
+          this.dragController.start(this.node.id, this.dragPointer);
         })
         .onActionUpdate((event: GestureEvent) => {
-          if (!this.dragActive || this.node === undefined) {
-            return;
-          }
-          const zoom = this.store.viewport.zoom;
           this.dragPointer = this.pointerInCanvas(event);
-          this.dragDelta = { x: event.offsetX / zoom, y: event.offsetY / zoom };
-          this.updateDraggedNodes();
-          this.store.onNodeDrag?.(
-            this.eventNode(this.node),
-            this.eventDraggedNodes(),
+          this.dragController.update(
+            this.dragPointer,
+            { x: event.offsetX, y: event.offsetY },
           );
         })
         .onActionEnd((_event: GestureEvent) => {
-          this.finishDrag();
+          this.dragController.finish();
         })
         .onActionCancel(() => {
-          this.finishDrag();
+          this.dragController.finish();
         })
     )
     .parallelGesture(

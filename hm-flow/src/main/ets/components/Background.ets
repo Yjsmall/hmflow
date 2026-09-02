@@ -41,7 +41,7 @@ export struct Background {
     }
   }
 
-  @Monitor('store.viewport.x', 'store.viewport.y', 'store.viewport.zoom')
+  @Monitor('store.renderTransform')
   onViewportChange(): void {
     this.redraw();
   }
@@ -59,9 +59,9 @@ export struct Background {
     }
 
     const ctx = this.ctx;
-    const zoom = this.store.viewport.zoom;
-    const tx = this.store.viewport.x;
-    const ty = this.store.viewport.y;
+    const zoom = this.store.renderTransform.zoom;
+    const tx = this.store.renderTransform.x;
+    const ty = this.store.renderTransform.y;
     const gapScaled = this.gap * zoom;
     if (gapScaled < 4) {
       // dots would merge into noise at this zoom; skip drawing
