@@ -16,13 +16,14 @@
 import {
   Connection, ConnectionLookup, ConnectionMode, CoordinateExtent, FitViewOptions,
   HandleConnection, OnConnect, Position, Rect, SelectionMode, SelectionRect,
-  SnapGrid, Transform, Viewport, XYPosition,
+  SnapGrid, Transform, Viewport, XYPosition, infiniteExtent,
 } from '../types/general';
 import {
   FitBoundsOptions, OnMove, OnMoveEnd, OnMoveStart, SetCenterOptions,
 } from '../types/panzoom';
 import {
-  EdgePathItem, FlowEdge, FlowEdgeData, OnReconnect, OnReconnectEnd, OnReconnectStart,
+  ConnectionLineType, EdgePathItem, EdgeStyle, FlowEdge, FlowEdgeData,
+  OnReconnect, OnReconnectEnd, OnReconnectStart,
 } from '../types/edge';
 import { FlowNode, FlowNodeData, InternalNode, NodeLookup } from '../types/node';
 import {
@@ -36,14 +37,14 @@ import {
 } from '../types/changes';
 import {
   FlowDeleteResult, FlowSelection, OnBeforeDelete, OnConnectEnd, OnConnectStart,
-  OnDelete, OnEdgesDelete, OnNodeDrag, OnNodesDelete, OnSelectionChange,
-  OnSelectionEnd, OnSelectionStart,
+  OnDelete, OnEdgeClick, OnEdgesDelete, OnNodeClick, OnNodeDrag, OnNodesDelete,
+  OnPaneClick, OnSelectionChange, OnSelectionDrag, OnSelectionEnd, OnSelectionStart,
 } from '../types/events';
 import {
   DeleteElementsOptions, FlowEdgeUpdate, FlowNodeUpdate, FlowSnapshot,
 } from '../types/instance';
 import {
-  clamp, getRectsOverlappingArea, getViewportForBounds, internalNodeToRect,
+  clamp, constrainViewport, getRectsOverlappingArea, getViewportForBounds, internalNodeToRect,
   pointToRendererPoint, rendererPointToPoint, snapPosition,
 } from '../utils/transform';
 import {
@@ -142,12 +143,14 @@ export class FlowStore {
   minZoom: number = 0.5;
   maxZoom: number = 2;
   nodeExtent?: CoordinateExtent;
+  translateExtent: CoordinateExtent = infiniteExtent();
   selectionMode: SelectionMode = SelectionMode.Partial;
   snapToGrid: boolean = false;
   snapGrid: SnapGrid = { x: 15, y: 15 };
   elevateNodesOnSelect: boolean = true;
   @Trace elevateEdgesOnSelect: boolean = true;
   autoPanOnNodeDrag: boolean = true;
+  autoPanOnConnect: boolean = true;
   autoPanOnSelection: boolean = true;
   autoPanSpeed: number = 15;
   autoPanDistance: number = 40;
@@ -162,10 +165,16 @@ export class FlowStore {
   connectionMode: ConnectionMode = ConnectionMode.Strict;
   /** Allow tap-source then tap-target connection creation. */
   connectOnClick: boolean = true;
+  selectNodesOnDrag: boolean = true;
+  nodeDragThreshold: number = 1;
+  connectionDragThreshold: number = 1;
+  connectionLineType: ConnectionLineType = ConnectionLineType.Bezier;
+  connectionLineStyle: EdgeStyle | undefined = undefined;
   /** Hit radius for connection targets in flow units; React Flow default is 20. */
   connectionRadius: number = 20;
   /** Run fitView once the canvas has been measured for the first time. */
   fitViewOnInit: boolean = false;
+  fitViewOptions: FitViewOptions | undefined = undefined;
   private fitViewDone: boolean = false;
   private viewportChangeInProgress: boolean = false;
 
@@ -186,6 +195,12 @@ export class FlowStore {
   onNodeDragStart?: OnNodeDrag;
   onNodeDrag?: OnNodeDrag;
   onNodeDragStop?: OnNodeDrag;
+  onNodeClick?: OnNodeClick;
+  onEdgeClick?: OnEdgeClick;
+  onPaneClick?: OnPaneClick;
+  onSelectionDragStart?: OnSelectionDrag;
+  onSelectionDrag?: OnSelectionDrag;
+  onSelectionDragStop?: OnSelectionDrag;
   onSelectionChange?: OnSelectionChange;
   onSelectionStart?: OnSelectionStart;
   onSelectionEnd?: OnSelectionEnd;
@@ -196,6 +211,7 @@ export class FlowStore {
   onMoveStart?: OnMoveStart;
   onMove?: OnMove;
   onMoveEnd?: OnMoveEnd;
+  onViewportChange?: OnMove;
   onError?: (id: string, message: string) => void;
   isValidConnection?: IsValidConnection;
 
@@ -653,7 +669,13 @@ export class FlowStore {
     // first valid measurement: run the deferred initial fitView
     if (this.fitViewOnInit && !this.fitViewDone && width > 0 && height > 0) {
       this.fitViewDone = true;
-      this.fitView();
+      this.fitView(this.fitViewOptions);
+    } else if (width > 0 && height > 0) {
+      this.syncViewport({
+        x: this.viewport.x,
+        y: this.viewport.y,
+        zoom: this.viewport.zoom,
+      });
     }
   }
 
@@ -709,23 +731,70 @@ export class FlowStore {
   }
 
   private emitViewportChange(): void {
-    this.onMove?.(this.getViewport());
+    const viewport = this.getViewport();
+    this.onMove?.(viewport);
+    this.onViewportChange?.({ x: viewport.x, y: viewport.y, zoom: viewport.zoom });
   }
 
   private syncRenderTransform(): void {
     this.renderTransform = this.viewport.transform;
   }
 
-  panBy(delta: XYPosition): void {
+  private resolveTransform(transform: Transform): Transform {
+    const zoom = clamp(transform.zoom, this.minZoom, this.maxZoom);
+    return constrainViewport(
+      { x: transform.x, y: transform.y, zoom },
+      this.width,
+      this.height,
+      this.translateExtent,
+    );
+  }
+
+  private applyTransform(transform: Transform): boolean {
+    const next = this.resolveTransform(transform);
+    if (next.x === this.viewport.x && next.y === this.viewport.y &&
+      next.zoom === this.viewport.zoom) {
+      return false;
+    }
+    this.viewport.x = next.x;
+    this.viewport.y = next.y;
+    this.viewport.zoom = next.zoom;
+    this.syncRenderTransform();
+    return true;
+  }
+
+  /** Synchronizes a host-controlled viewport without emitting gesture callbacks. */
+  syncViewport(viewport: Viewport): boolean {
+    return this.applyTransform({ x: viewport.x, y: viewport.y, zoom: viewport.zoom });
+  }
+
+  canPanBy(delta: XYPosition): boolean {
+    const next = this.resolveTransform({
+      x: this.viewport.x + delta.x,
+      y: this.viewport.y + delta.y,
+      zoom: this.viewport.zoom,
+    });
+    return next.x !== this.viewport.x || next.y !== this.viewport.y;
+  }
+
+  panBy(delta: XYPosition): boolean {
+    const next = this.resolveTransform({
+      x: this.viewport.x + delta.x,
+      y: this.viewport.y + delta.y,
+      zoom: this.viewport.zoom,
+    });
+    if (next.x === this.viewport.x && next.y === this.viewport.y &&
+      next.zoom === this.viewport.zoom) {
+      return false;
+    }
     const startedHere = !this.viewportChangeInProgress;
     this.beginViewportChange();
-    this.viewport.x += delta.x;
-    this.viewport.y += delta.y;
-    this.syncRenderTransform();
+    this.applyTransform(next);
     this.emitViewportChange();
     if (startedHere) {
       this.endViewportChange();
     }
+    return true;
   }
 
   getViewport(): Viewport {
@@ -748,18 +817,20 @@ export class FlowStore {
     });
   }
 
-  setTransform(transform: Transform): void {
+  setTransform(transform: Transform): boolean {
+    const next = this.resolveTransform(transform);
+    if (next.x === this.viewport.x && next.y === this.viewport.y &&
+      next.zoom === this.viewport.zoom) {
+      return false;
+    }
     const startedHere = !this.viewportChangeInProgress;
     this.beginViewportChange();
-    const zoom = clamp(transform.zoom, this.minZoom, this.maxZoom);
-    this.viewport.x = transform.x;
-    this.viewport.y = transform.y;
-    this.viewport.zoom = zoom;
-    this.syncRenderTransform();
+    this.applyTransform(next);
     this.emitViewportChange();
     if (startedHere) {
       this.endViewportChange();
     }
+    return true;
   }
 
   /** Centers a flow-space point in the canvas; zoom defaults to maxZoom like React Flow. */
@@ -806,19 +877,14 @@ export class FlowStore {
    * relative to `startTransform` (captured on pinch start).
    */
   pinchTo(scaleFactor: number, center: XYPosition, startTransform: Transform): void {
-    const startedHere = !this.viewportChangeInProgress;
-    this.beginViewportChange();
     const k = startTransform.zoom;
     const nextZoom = clamp(k * scaleFactor, this.minZoom, this.maxZoom);
     const ratio = nextZoom / k;
-    this.viewport.x = center.x - (center.x - startTransform.x) * ratio;
-    this.viewport.y = center.y - (center.y - startTransform.y) * ratio;
-    this.viewport.zoom = nextZoom;
-    this.syncRenderTransform();
-    this.emitViewportChange();
-    if (startedHere) {
-      this.endViewportChange();
-    }
+    this.setTransform({
+      x: center.x - (center.x - startTransform.x) * ratio,
+      y: center.y - (center.y - startTransform.y) * ratio,
+      zoom: nextZoom,
+    });
   }
 
   zoomIn(step: number = 1.2): void {
@@ -950,6 +1016,79 @@ export class FlowStore {
     };
     const changes: EdgeChange<FlowEdgeData>[] = [change];
     this.applyEdgeChangesToStore(changes);
+  }
+
+  clearSelection(): boolean {
+    const nodeChanges: NodeChange<FlowNodeData>[] = [];
+    this.nodeLookup.forEach((node: InternalNode) => {
+      if (node.selected) {
+        node.selected = false;
+        const change: NodeSelectionChange = {
+          id: node.id,
+          type: NodeChangeType.Select,
+          selected: false,
+        };
+        nodeChanges.push(change);
+      }
+    });
+    const edgeChanges: EdgeChange<FlowEdgeData>[] = [];
+    this.edges.forEach((edge: FlowEdge<FlowEdgeData>) => {
+      if (edge.selected === true) {
+        const change: EdgeSelectionChange = {
+          id: edge.id,
+          type: EdgeChangeType.Select,
+          selected: false,
+        };
+        edgeChanges.push(change);
+      }
+    });
+    if (nodeChanges.length === 0 && edgeChanges.length === 0) {
+      return false;
+    }
+    if (nodeChanges.length > 0) {
+      this.updateNodeHierarchyZ();
+      this.onNodesChange?.(nodeChanges);
+    }
+    if (edgeChanges.length > 0) {
+      this.setEdges(applyEdgeChanges(edgeChanges, this.edges));
+      this.onEdgesChange?.(edgeChanges);
+    }
+    this.emitSelectionChange();
+    return true;
+  }
+
+  clickNode(nodeId: string): boolean {
+    const node = this.nodeLookup.get(nodeId);
+    if (node === undefined || !this.interactive) {
+      return false;
+    }
+    if (node.selectable) {
+      this.toggleNodeSelected(nodeId);
+    }
+    this.onNodeClick?.(this.nodeSnapshot(node));
+    return true;
+  }
+
+  clickEdge(edgeId: string): boolean {
+    const edge = this.edgeLookup.get(edgeId);
+    if (edge === undefined || !this.interactive) {
+      return false;
+    }
+    if (edge.selectable !== false) {
+      this.toggleEdgeSelected(edgeId);
+    }
+    const current = this.edgeLookup.get(edgeId);
+    this.onEdgeClick?.(copyEdge(current ?? edge));
+    return true;
+  }
+
+  clickPane(screenPosition: XYPosition): boolean {
+    if (!this.interactive) {
+      return false;
+    }
+    this.clearSelection();
+    this.onPaneClick?.(this.screenToFlowPosition(screenPosition));
+    return true;
   }
 
   /** Currently selected nodes. */

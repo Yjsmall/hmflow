@@ -1,5 +1,5 @@
 import {
-  EdgePathItem, FlowStore, InternalNode, Position, SelectionMode, XYPosition,
+  EdgePathItem, FlowStore, getEdgeAtPoint, InternalNode, Position, SelectionMode, XYPosition,
 } from 'hm-core';
 import { ViewportComponent } from './ViewportComponent';
 import { Background, BackgroundVariant } from './Background';
@@ -40,6 +40,10 @@ export struct GraphView {
 
   private gestureController: CanvasGestureController =
     new CanvasGestureController(new FlowStore());
+  private canvasWidth: number = 0;
+  private canvasHeight: number = 0;
+  private canvasGlobalX: number = 0;
+  private canvasGlobalY: number = 0;
 
   aboutToAppear(): void {
     this.gestureController.setStore(this.store);
@@ -48,6 +52,11 @@ export struct GraphView {
   @Monitor('store')
   onStoreChange(): void {
     this.gestureController.setStore(this.store);
+    if (this.canvasWidth > 0 && this.canvasHeight > 0) {
+      this.store.updateDimensions(
+        this.canvasWidth, this.canvasHeight, this.canvasGlobalX, this.canvasGlobalY,
+      );
+    }
   }
 
   aboutToDisappear(): void {
@@ -117,6 +126,22 @@ export struct GraphView {
     });
   }
 
+  private pointerHitsEdge(point: XYPosition): boolean {
+    const flowPoint = this.store.screenToFlowPosition(point);
+    return getEdgeAtPoint(this.store.edgePaths, flowPoint) !== undefined;
+  }
+
+  private handlePaneTap(event: GestureEvent): void {
+    if (!this.store.interactive || event.fingerList.length === 0 || this.pointerHitsNode(event)) {
+      return;
+    }
+    const point = this.eventLocalPoint(event);
+    if (this.pointerHitsEdge(point)) {
+      return;
+    }
+    this.store.clickPane(point);
+  }
+
   build() {
     Stack() {
       if (this.showBackground) {
@@ -165,11 +190,12 @@ export struct GraphView {
     .width('100%')
     .height('100%')
     .onAreaChange((_old: Area, area: Area) => {
+      this.canvasWidth = area.width as number;
+      this.canvasHeight = area.height as number;
+      this.canvasGlobalX = area.globalPosition.x as number;
+      this.canvasGlobalY = area.globalPosition.y as number;
       this.store.updateDimensions(
-        area.width as number,
-        area.height as number,
-        area.globalPosition.x as number,
-        area.globalPosition.y as number,
+        this.canvasWidth, this.canvasHeight, this.canvasGlobalX, this.canvasGlobalY,
       );
     })
     .focusable(this.store.keyboardAccessible)
@@ -213,6 +239,10 @@ export struct GraphView {
           })
           .onActionCancel(() => {
             this.gestureController.endPinch();
+          }),
+        TapGesture({ count: 1 })
+          .onAction((event: GestureEvent) => {
+            this.handlePaneTap(event);
           }),
       )
     )

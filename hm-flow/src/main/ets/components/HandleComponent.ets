@@ -1,7 +1,8 @@
 import {
   FlowStore, getHandlePosition, Handle, HandleBounds, HandleType,
-  IsValidConnection, Position,
+  IsValidConnection, Position, XYPosition,
 } from 'hm-core';
+import { ConnectionDragController } from '../controllers/ConnectionDragController';
 
 /**
  * Connection anchor on a node. Registers its bounds into the store's
@@ -33,12 +34,17 @@ export struct HandleComponent {
   private registeredHandleId: string | undefined = undefined;
   private registeredType: HandleType = HandleType.Source;
   private isRegistered: boolean = false;
+  private dragPointer: XYPosition = { x: 0, y: 0 };
+  private connectionController: ConnectionDragController =
+    new ConnectionDragController(new FlowStore());
 
   aboutToAppear(): void {
+    this.connectionController.setStore(this.store);
     this.register();
   }
 
   aboutToDisappear(): void {
+    this.connectionController.dispose();
     this.unregisterPrevious();
   }
 
@@ -49,6 +55,7 @@ export struct HandleComponent {
     'isConnectableStart', 'isConnectableEnd', 'isValidConnection',
   )
   onRegistrationParamChange(): void {
+    this.connectionController.setStore(this.store);
     this.register();
   }
 
@@ -169,6 +176,51 @@ export struct HandleComponent {
     );
   }
 
+  private pointerInCanvas(event: GestureEvent, fallback: XYPosition): XYPosition {
+    if (event.fingerList.length === 0) {
+      return fallback;
+    }
+    return {
+      x: event.fingerList[0].globalX - this.store.canvasGlobalX,
+      y: event.fingerList[0].globalY - this.store.canvasGlobalY,
+    };
+  }
+
+  private startDragConnection(event: GestureEvent): void {
+    if (!this.canStart()) {
+      return;
+    }
+    const node = this.store.nodeLookup.get(this.nodeId);
+    if (node === undefined) {
+      return;
+    }
+    const handle: Handle = {
+      id: this.handleId === '' ? undefined : this.handleId,
+      nodeId: this.nodeId,
+      x: this.boundsX(),
+      y: this.boundsY(),
+      position: this.handlePosition,
+      type: this.type,
+      width: this.handleSize,
+      height: this.handleSize,
+      isConnectable: this.isConnectable,
+      isConnectableStart: this.isConnectableStart,
+      isConnectableEnd: this.isConnectableEnd,
+      isValidConnection: this.isValidConnection,
+    };
+    const anchor = getHandlePosition(node, handle, this.handlePosition);
+    const fallback = this.store.flowToScreenPosition(anchor);
+    this.dragPointer = this.pointerInCanvas(event, fallback);
+    this.connectionController.startConnection({
+      nodeId: this.nodeId,
+      handleId: this.handleId === '' ? undefined : this.handleId,
+      type: this.type,
+      position: this.handlePosition,
+      anchor,
+      isValidConnection: this.isValidConnection,
+    }, this.dragPointer);
+  }
+
   private activateClickConnection(): void {
     if (!this.store.connectOnClick || !this.store.interactive) {
       return;
@@ -225,26 +277,21 @@ export struct HandleComponent {
       .priorityGesture(
         GestureGroup(
           GestureMode.Exclusive,
-          PanGesture({ fingers: 1, distance: 1 })
-          .onActionStart((_event: GestureEvent) => {
-            this.startConnection();
+          PanGesture({ fingers: 1, distance: this.store.connectionDragThreshold })
+          .onActionStart((event: GestureEvent) => {
+            this.startDragConnection(event);
           })
           .onActionUpdate((event: GestureEvent) => {
-            if (!this.store.connection.inProgress) {
-              return;
-            }
-            // pointer = drag start anchor + screen delta / zoom (flow coords)
-            const zoom = this.store.renderTransform.zoom;
-            this.store.updateConnection({
-              x: this.store.connection.fromX + event.offsetX / zoom,
-              y: this.store.connection.fromY + event.offsetY / zoom,
-            });
+            this.dragPointer = this.pointerInCanvas(event, this.dragPointer);
+            this.connectionController.update(this.dragPointer);
           })
-          .onActionEnd((_event: GestureEvent) => {
-            this.store.endConnection();
+          .onActionEnd((event: GestureEvent) => {
+            this.dragPointer = this.pointerInCanvas(event, this.dragPointer);
+            this.connectionController.update(this.dragPointer);
+            this.connectionController.finish();
           })
           .onActionCancel(() => {
-            this.store.cancelConnection();
+            this.connectionController.cancel();
           }),
           TapGesture({ count: 1 })
             .onAction(() => {

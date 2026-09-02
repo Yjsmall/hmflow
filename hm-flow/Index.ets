@@ -30,5 +30,8 @@ export { AutoPanController, OnAutoPan } from './src/main/ets/controllers/AutoPan
 export { CanvasGestureController } from './src/main/ets/controllers/CanvasGestureController';
 export { NodeDragController } from './src/main/ets/controllers/NodeDragController';
 export {
+  ConnectionDragController, ConnectionDragStart,
+} from './src/main/ets/controllers/ConnectionDragController';
+export {
   FlowController, FlowControllerEvents, FlowControllerOptions,
 } from './src/main/ets/controllers/FlowController';

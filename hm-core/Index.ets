@@ -41,7 +41,8 @@ export {
 } from './src/main/ets/types/panzoom';
 
 export {
-  FlowSelection, FlowDeleteResult, OnNodeDrag, OnSelectionChange,
+  FlowSelection, FlowDeleteResult, OnNodeDrag, OnNodeClick, OnEdgeClick, OnPaneClick,
+  OnSelectionDrag, OnSelectionChange,
   OnSelectionStart, OnSelectionEnd, OnConnectStart, OnConnectEnd,
   OnNodesDelete, OnEdgesDelete, OnDelete, OnBeforeDelete, ReconnectEndpoint,
 } from './src/main/ets/types/events';
@@ -52,7 +53,8 @@ export {
 
 // utils
 export {
-  AutoPanResult, calcAutoPan, clamp, clampPosition, getBoundsOfBoxes, rectToBox, boxToRect,
+  AutoPanResult, calcAutoPan, clamp, clampPosition, constrainViewport,
+  getBoundsOfBoxes, rectToBox, boxToRect,
   internalNodeToRect, internalNodeToBox, getBoundsOfRects,
   getRectsOverlappingArea, getOverlappingArea, isNumeric, snapPosition,
   pointToRendererPoint, rendererPointToPoint, getViewportForBounds,

@@ -1,10 +1,13 @@
 import {
-  EdgePathItem, FlowEdge, FlowEdgeData, FlowNode, FlowNodeData, FlowStore,
+  ConnectionLineType, EdgePathItem, EdgeStyle, FitViewOptions, FlowEdge, FlowEdgeData,
+  FlowNode, FlowNodeData, FlowStore,
   IsValidConnection, InternalNode, OnBeforeDelete, OnConnect, OnConnectEnd,
-  OnConnectStart, OnDelete, OnEdgesChange, OnEdgesDelete, OnMove, OnMoveEnd,
-  OnMoveStart, OnNodeDrag, OnNodesChange, OnNodesDelete, OnReconnect,
-  OnReconnectEnd, OnReconnectStart, OnSelectionChange, OnSelectionEnd,
+  OnConnectStart, OnDelete, OnEdgeClick, OnEdgesChange, OnEdgesDelete, OnError,
+  OnMove, OnMoveEnd, OnMoveStart, OnNodeClick, OnNodeDrag, OnNodesChange,
+  OnNodesDelete, OnPaneClick, OnReconnect, OnReconnectEnd, OnReconnectStart,
+  OnSelectionChange, OnSelectionDrag, OnSelectionEnd,
   ConnectionMode, CoordinateExtent, OnSelectionStart, Position, Rect, SelectionMode, SnapGrid,
+  Viewport, infiniteExtent,
 } from 'hm-core';
 import { GraphView } from './GraphView';
 import { MiniMap } from './MiniMap';
@@ -45,6 +48,12 @@ export struct HmFlow {
   @Param edgeTypes: Record<string, WrappedBuilder<[EdgePathItem]>> = {};
   /** Fit all nodes into view once the canvas is measured. */
   @Param fitViewOnInit: boolean = true;
+  @Param fitViewOptions: FitViewOptions | undefined = undefined;
+  /** Initial viewport when fitViewOnInit is false. */
+  @Param defaultViewport: Viewport = { x: 0, y: 0, zoom: 1 };
+  /** Optional controlled viewport. Replace this object to synchronize it. */
+  @Param viewport: Viewport | undefined = undefined;
+  @Param translateExtent: CoordinateExtent = infiniteExtent();
   @Param minZoom: number = 0.5;
   @Param maxZoom: number = 2;
   /** Box selection mode: canvas drag draws a selection rect instead of panning. */
@@ -59,12 +68,18 @@ export struct HmFlow {
   @Param elevateNodesOnSelect: boolean = true;
   @Param elevateEdgesOnSelect: boolean = false;
   @Param autoPanOnNodeDrag: boolean = true;
+  @Param autoPanOnConnect: boolean = true;
   @Param autoPanOnSelection: boolean = true;
   @Param autoPanSpeed: number = 15;
   @Param autoPanDistance: number = 40;
   /** Only mount nodes intersecting the viewport. Defaults to React Flow's false. */
   @Param onlyRenderVisibleElements: boolean = false;
   @Param connectOnClick: boolean = true;
+  @Param selectNodesOnDrag: boolean = true;
+  @Param nodeDragThreshold: number = 1;
+  @Param connectionDragThreshold: number = 1;
+  @Param connectionLineType: ConnectionLineType = ConnectionLineType.Bezier;
+  @Param connectionLineStyle: EdgeStyle | undefined = undefined;
   @Param isValidConnection: IsValidConnection | undefined = undefined;
   @Param onBeforeDelete: OnBeforeDelete | undefined = undefined;
   @Param edgesReconnectable: boolean = true;
@@ -115,6 +130,12 @@ export struct HmFlow {
   @Event onNodeDragStart?: OnNodeDrag;
   @Event onNodeDrag?: OnNodeDrag;
   @Event onNodeDragStop?: OnNodeDrag;
+  @Event onNodeClick?: OnNodeClick;
+  @Event onEdgeClick?: OnEdgeClick;
+  @Event onPaneClick?: OnPaneClick;
+  @Event onSelectionDragStart?: OnSelectionDrag;
+  @Event onSelectionDrag?: OnSelectionDrag;
+  @Event onSelectionDragStop?: OnSelectionDrag;
   @Event onSelectionChange?: OnSelectionChange;
   @Event onSelectionStart?: OnSelectionStart;
   @Event onSelectionEnd?: OnSelectionEnd;
@@ -124,6 +145,8 @@ export struct HmFlow {
   @Event onMoveStart?: OnMoveStart;
   @Event onMove?: OnMove;
   @Event onMoveEnd?: OnMoveEnd;
+  @Event onViewportChange?: OnMove;
+  @Event onError?: OnError;
 
   private controller: FlowController = new FlowController();
 
@@ -132,6 +155,19 @@ export struct HmFlow {
     options.minZoom = this.minZoom;
     options.maxZoom = this.maxZoom;
     options.fitViewOnInit = this.fitViewOnInit;
+    options.fitViewOptions = this.fitViewOptions;
+    options.defaultViewport = {
+      x: this.defaultViewport.x,
+      y: this.defaultViewport.y,
+      zoom: this.defaultViewport.zoom,
+    };
+    options.viewport = this.viewport;
+    options.translateExtent = {
+      minX: this.translateExtent.minX,
+      minY: this.translateExtent.minY,
+      maxX: this.translateExtent.maxX,
+      maxY: this.translateExtent.maxY,
+    };
     options.selectionMode = this.selectionMode;
     options.snapToGrid = this.snapToGrid;
     options.snapGrid = { x: this.snapGrid.x, y: this.snapGrid.y };
@@ -141,11 +177,17 @@ export struct HmFlow {
     options.elevateNodesOnSelect = this.elevateNodesOnSelect;
     options.elevateEdgesOnSelect = this.elevateEdgesOnSelect;
     options.autoPanOnNodeDrag = this.autoPanOnNodeDrag;
+    options.autoPanOnConnect = this.autoPanOnConnect;
     options.autoPanOnSelection = this.autoPanOnSelection;
     options.autoPanSpeed = this.autoPanSpeed;
     options.autoPanDistance = this.autoPanDistance;
     options.onlyRenderVisibleElements = this.onlyRenderVisibleElements;
     options.connectOnClick = this.connectOnClick;
+    options.selectNodesOnDrag = this.selectNodesOnDrag;
+    options.nodeDragThreshold = this.nodeDragThreshold;
+    options.connectionDragThreshold = this.connectionDragThreshold;
+    options.connectionLineType = this.connectionLineType;
+    options.connectionLineStyle = this.connectionLineStyle;
     options.isValidConnection = this.isValidConnection;
     options.onBeforeDelete = this.onBeforeDelete;
     options.edgesReconnectable = this.edgesReconnectable;
@@ -159,12 +201,15 @@ export struct HmFlow {
   }
 
   @Monitor(
-    'minZoom', 'maxZoom', 'fitViewOnInit', 'selectionMode',
+    'minZoom', 'maxZoom', 'fitViewOnInit', 'fitViewOptions',
+    'defaultViewport', 'viewport', 'translateExtent', 'selectionMode',
     'snapToGrid', 'snapGrid', 'nodeExtent', 'connectionMode', 'connectionRadius',
     'elevateNodesOnSelect', 'elevateEdgesOnSelect',
-    'autoPanOnNodeDrag',
+    'autoPanOnNodeDrag', 'autoPanOnConnect',
     'autoPanOnSelection', 'autoPanSpeed', 'autoPanDistance', 'edgesReconnectable',
-    'onlyRenderVisibleElements', 'connectOnClick', 'isValidConnection',
+    'onlyRenderVisibleElements', 'connectOnClick', 'selectNodesOnDrag',
+    'nodeDragThreshold', 'connectionDragThreshold', 'connectionLineType',
+    'connectionLineStyle', 'isValidConnection',
     'onBeforeDelete', 'interactive', 'keyboardAccessible',
   )
   onStoreOptionsChange(): void {
@@ -193,6 +238,12 @@ export struct HmFlow {
     events.onNodeDragStart = (node, nodes) => this.onNodeDragStart?.(node, nodes);
     events.onNodeDrag = (node, nodes) => this.onNodeDrag?.(node, nodes);
     events.onNodeDragStop = (node, nodes) => this.onNodeDragStop?.(node, nodes);
+    events.onNodeClick = (node) => this.onNodeClick?.(node);
+    events.onEdgeClick = (edge) => this.onEdgeClick?.(edge);
+    events.onPaneClick = (position) => this.onPaneClick?.(position);
+    events.onSelectionDragStart = (nodes) => this.onSelectionDragStart?.(nodes);
+    events.onSelectionDrag = (nodes) => this.onSelectionDrag?.(nodes);
+    events.onSelectionDragStop = (nodes) => this.onSelectionDragStop?.(nodes);
     events.onSelectionChange = (selection) => this.onSelectionChange?.(selection);
     events.onSelectionStart = () => this.onSelectionStart?.();
     events.onSelectionEnd = (selection) => this.onSelectionEnd?.(selection);
@@ -202,6 +253,8 @@ export struct HmFlow {
     events.onMoveStart = (viewport) => this.onMoveStart?.(viewport);
     events.onMove = (viewport) => this.onMove?.(viewport);
     events.onMoveEnd = (viewport) => this.onMoveEnd?.(viewport);
+    events.onViewportChange = (viewport) => this.onViewportChange?.(viewport);
+    events.onError = (id, message) => this.onError?.(id, message);
     this.controller.bindEvents(events);
   }
 

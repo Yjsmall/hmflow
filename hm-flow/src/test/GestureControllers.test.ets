@@ -1,10 +1,11 @@
 import { describe, expect, it } from '@ohos/hypium';
 import {
   FlowNode, FlowNodeData, FlowStore, NodeChange, NodeChangeType,
-  NodePositionChange, SelectionMode,
+  HandleType, NodePositionChange, Position, SelectionMode,
 } from 'hm-core';
 import { AutoPanController } from '../main/ets/controllers/AutoPanController';
 import { CanvasGestureController } from '../main/ets/controllers/CanvasGestureController';
+import { ConnectionDragController } from '../main/ets/controllers/ConnectionDragController';
 import { FrameScheduler } from '../main/ets/controllers/FrameScheduler';
 import { NodeDragController } from '../main/ets/controllers/NodeDragController';
 
@@ -102,6 +103,22 @@ export default function gestureControllersTest() {
       expect(controller.startPinch()).assertFalse();
     });
 
+    it('auto_pan_reports_actual_movement_at_translate_extent', 0, () => {
+      const store = makeStore();
+      store.translateExtent = { minX: 0, minY: 0, maxX: 310, maxY: 200 };
+      const scheduler = new TestFrameScheduler();
+      const controller = new AutoPanController(store, scheduler);
+      let appliedX = 0;
+
+      controller.start({ x: 300, y: 100 }, true, (movement) => appliedX = movement.x);
+      scheduler.runFrames();
+      expect(store.viewport.x).assertEqual(-10);
+      expect(appliedX).assertEqual(-10);
+      scheduler.runFrames();
+      expect(appliedX).assertEqual(-10);
+      controller.stop();
+    });
+
     it('canvas_controller_handles_reverse_selection_and_cancel', 0, () => {
       const store = makeStore();
       store.autoPanOnSelection = false;
@@ -135,6 +152,12 @@ export default function gestureControllersTest() {
         stoppedNodesFinal = node.dragging === false &&
           nodes.every((item: FlowNode<FlowNodeData>) => item.dragging === false);
       };
+      let selectionStarts = 0;
+      let selectionMoves = 0;
+      let selectionStops = 0;
+      store.onSelectionDragStart = () => selectionStarts++;
+      store.onSelectionDrag = () => selectionMoves++;
+      store.onSelectionDragStop = () => selectionStops++;
 
       expect(controller.start('a', { x: 50, y: 50 })).assertTrue();
       controller.update({ x: 70, y: 60 }, { x: 20, y: 10 });
@@ -149,6 +172,44 @@ export default function gestureControllersTest() {
       expect(draggingStates[2]).assertFalse();
       expect(draggingStates[3]).assertFalse();
       expect(stoppedNodesFinal).assertTrue();
+      expect(selectionStarts).assertEqual(1);
+      expect(selectionMoves).assertEqual(1);
+      expect(selectionStops).assertEqual(1);
+    });
+
+    it('node_drag_respects_select_nodes_on_drag_false', 0, () => {
+      const store = makeStore();
+      store.autoPanOnNodeDrag = false;
+      store.selectNodesOnDrag = false;
+      store.setSelection(new Set<string>());
+      const controller = new NodeDragController(store, new TestFrameScheduler());
+
+      expect(controller.start('a', { x: 50, y: 50 })).assertTrue();
+      controller.update({ x: 70, y: 50 }, { x: 20, y: 0 });
+      controller.finish();
+
+      expect(store.getSelection().nodes.length).assertEqual(0);
+      expect(store.getNode('a')?.position.x).assertEqual(30);
+      expect(store.getNode('b')?.position.x).assertEqual(180);
+    });
+
+    it('connection_drag_auto_pan_keeps_pointer_in_flow_coordinates', 0, () => {
+      const store = makeStore();
+      const scheduler = new TestFrameScheduler();
+      const controller = new ConnectionDragController(store, scheduler);
+
+      expect(controller.startConnection({
+        nodeId: 'a', type: HandleType.Source, position: Position.Right,
+        anchor: { x: 110, y: 40 },
+      }, { x: 300, y: 100 })).assertTrue();
+      scheduler.runFrames();
+
+      expect(store.viewport.x).assertEqual(-15);
+      expect(store.connection.toX).assertEqual(315);
+      expect(store.connection.toY).assertEqual(100);
+      controller.cancel();
+      expect(store.connection.inProgress).assertFalse();
+      expect(scheduler.size).assertEqual(0);
     });
 
     it('auto_pan_drag_keeps_screen_position_and_fitview_render_state_in_sync', 0, () => {

@@ -1,9 +1,13 @@
 import {
-  ConnectionMode, CoordinateExtent, FlowEdge, FlowEdgeData, FlowNode, FlowNodeData,
-  FlowStore, IsValidConnection, OnBeforeDelete, OnConnect, OnConnectEnd, OnConnectStart,
-  OnDelete, OnEdgesChange, OnEdgesDelete, OnMove, OnMoveEnd, OnMoveStart, OnNodeDrag,
-  OnNodesChange, OnNodesDelete, OnReconnect, OnReconnectEnd, OnReconnectStart,
-  OnSelectionChange, OnSelectionEnd, OnSelectionStart, Rect, SelectionMode, SnapGrid,
+  ConnectionLineType, ConnectionMode, CoordinateExtent, EdgeStyle, FitViewOptions,
+  FlowEdge, FlowEdgeData,
+  FlowNode, FlowNodeData, FlowStore, IsValidConnection, OnBeforeDelete, OnConnect,
+  OnConnectEnd, OnConnectStart,
+  OnDelete, OnEdgeClick, OnEdgesChange, OnEdgesDelete, OnError, OnMove, OnMoveEnd,
+  OnMoveStart, OnNodeClick, OnNodeDrag, OnNodesChange, OnNodesDelete, OnPaneClick,
+  OnReconnect, OnReconnectEnd, OnReconnectStart, OnSelectionChange, OnSelectionDrag,
+  OnSelectionEnd, OnSelectionStart, Rect, SelectionMode, SnapGrid,
+  Viewport, infiniteExtent,
 } from 'hm-core';
 
 /** Effective public defaults and Store-facing options of the HmFlow component. */
@@ -11,6 +15,10 @@ export class FlowControllerOptions {
   minZoom: number = 0.5;
   maxZoom: number = 2;
   fitViewOnInit: boolean = true;
+  fitViewOptions: FitViewOptions | undefined = undefined;
+  defaultViewport: Viewport = { x: 0, y: 0, zoom: 1 };
+  viewport: Viewport | undefined = undefined;
+  translateExtent: CoordinateExtent = infiniteExtent();
   selectionMode: SelectionMode = SelectionMode.Partial;
   snapToGrid: boolean = false;
   snapGrid: SnapGrid = { x: 15, y: 15 };
@@ -20,11 +28,17 @@ export class FlowControllerOptions {
   elevateNodesOnSelect: boolean = true;
   elevateEdgesOnSelect: boolean = false;
   autoPanOnNodeDrag: boolean = true;
+  autoPanOnConnect: boolean = true;
   autoPanOnSelection: boolean = true;
   autoPanSpeed: number = 15;
   autoPanDistance: number = 40;
   onlyRenderVisibleElements: boolean = false;
   connectOnClick: boolean = true;
+  selectNodesOnDrag: boolean = true;
+  nodeDragThreshold: number = 1;
+  connectionDragThreshold: number = 1;
+  connectionLineType: ConnectionLineType = ConnectionLineType.Bezier;
+  connectionLineStyle: EdgeStyle | undefined = undefined;
   isValidConnection: IsValidConnection | undefined = undefined;
   onBeforeDelete: OnBeforeDelete | undefined = undefined;
   edgesReconnectable: boolean = true;
@@ -48,6 +62,12 @@ export class FlowControllerEvents {
   onNodeDragStart: OnNodeDrag | undefined = undefined;
   onNodeDrag: OnNodeDrag | undefined = undefined;
   onNodeDragStop: OnNodeDrag | undefined = undefined;
+  onNodeClick: OnNodeClick | undefined = undefined;
+  onEdgeClick: OnEdgeClick | undefined = undefined;
+  onPaneClick: OnPaneClick | undefined = undefined;
+  onSelectionDragStart: OnSelectionDrag | undefined = undefined;
+  onSelectionDrag: OnSelectionDrag | undefined = undefined;
+  onSelectionDragStop: OnSelectionDrag | undefined = undefined;
   onSelectionChange: OnSelectionChange | undefined = undefined;
   onSelectionStart: OnSelectionStart | undefined = undefined;
   onSelectionEnd: OnSelectionEnd | undefined = undefined;
@@ -57,6 +77,8 @@ export class FlowControllerEvents {
   onMoveStart: OnMoveStart | undefined = undefined;
   onMove: OnMove | undefined = undefined;
   onMoveEnd: OnMoveEnd | undefined = undefined;
+  onViewportChange: OnMove | undefined = undefined;
+  onError: OnError | undefined = undefined;
 }
 
 /**
@@ -69,6 +91,7 @@ export class FlowController {
   private nodes: FlowNode<FlowNodeData>[] = [];
   private edges: FlowEdge<FlowEdgeData>[] = [];
   private events: FlowControllerEvents | undefined = undefined;
+  private viewportInitialized: boolean = false;
 
   constructor(store: FlowStore = new FlowStore()) {
     this.store = store;
@@ -80,6 +103,7 @@ export class FlowController {
     }
     this.clearEvents(this.store);
     this.store = store;
+    this.viewportInitialized = false;
     this.applyOptions();
     this.applyElements();
     this.applyEvents();
@@ -118,6 +142,13 @@ export class FlowController {
     this.store.minZoom = options.minZoom;
     this.store.maxZoom = options.maxZoom;
     this.store.fitViewOnInit = options.fitViewOnInit;
+    this.store.fitViewOptions = options.fitViewOptions;
+    this.store.translateExtent = {
+      minX: options.translateExtent.minX,
+      minY: options.translateExtent.minY,
+      maxX: options.translateExtent.maxX,
+      maxY: options.translateExtent.maxY,
+    };
     this.store.selectionMode = options.selectionMode;
     this.store.snapToGrid = options.snapToGrid;
     this.store.snapGrid = { x: options.snapGrid.x, y: options.snapGrid.y };
@@ -127,16 +158,32 @@ export class FlowController {
     this.store.setElevateNodesOnSelect(options.elevateNodesOnSelect);
     this.store.elevateEdgesOnSelect = options.elevateEdgesOnSelect;
     this.store.autoPanOnNodeDrag = options.autoPanOnNodeDrag;
+    this.store.autoPanOnConnect = options.autoPanOnConnect;
     this.store.autoPanOnSelection = options.autoPanOnSelection;
     this.store.autoPanSpeed = options.autoPanSpeed;
     this.store.autoPanDistance = options.autoPanDistance;
     this.store.onlyRenderVisibleElements = options.onlyRenderVisibleElements;
     this.store.connectOnClick = options.connectOnClick;
+    this.store.selectNodesOnDrag = options.selectNodesOnDrag;
+    this.store.nodeDragThreshold = Math.max(options.nodeDragThreshold, 0);
+    this.store.connectionDragThreshold = Math.max(options.connectionDragThreshold, 0);
+    this.store.connectionLineType = options.connectionLineType;
+    this.store.connectionLineStyle = options.connectionLineStyle;
     this.store.isValidConnection = options.isValidConnection;
     this.store.onBeforeDelete = options.onBeforeDelete;
     this.store.edgesReconnectable = options.edgesReconnectable;
     this.store.interactive = options.interactive;
     this.store.keyboardAccessible = options.keyboardAccessible;
+    this.store.syncViewport(this.store.getViewport());
+    if (options.viewport !== undefined) {
+      this.store.syncViewport(options.viewport);
+      this.viewportInitialized = true;
+    } else if (!this.viewportInitialized) {
+      if (!options.fitViewOnInit) {
+        this.store.syncViewport(options.defaultViewport);
+      }
+      this.viewportInitialized = true;
+    }
   }
 
   private applyElements(): void {
@@ -163,6 +210,12 @@ export class FlowController {
     this.store.onNodeDragStart = events.onNodeDragStart;
     this.store.onNodeDrag = events.onNodeDrag;
     this.store.onNodeDragStop = events.onNodeDragStop;
+    this.store.onNodeClick = events.onNodeClick;
+    this.store.onEdgeClick = events.onEdgeClick;
+    this.store.onPaneClick = events.onPaneClick;
+    this.store.onSelectionDragStart = events.onSelectionDragStart;
+    this.store.onSelectionDrag = events.onSelectionDrag;
+    this.store.onSelectionDragStop = events.onSelectionDragStop;
     this.store.onSelectionChange = events.onSelectionChange;
     this.store.onSelectionStart = events.onSelectionStart;
     this.store.onSelectionEnd = events.onSelectionEnd;
@@ -172,6 +225,8 @@ export class FlowController {
     this.store.onMoveStart = events.onMoveStart;
     this.store.onMove = events.onMove;
     this.store.onMoveEnd = events.onMoveEnd;
+    this.store.onViewportChange = events.onViewportChange;
+    this.store.onError = events.onError;
   }
 
   private clearEvents(store: FlowStore): void {
@@ -191,6 +246,12 @@ export class FlowController {
     store.onNodeDragStart = undefined;
     store.onNodeDrag = undefined;
     store.onNodeDragStop = undefined;
+    store.onNodeClick = undefined;
+    store.onEdgeClick = undefined;
+    store.onPaneClick = undefined;
+    store.onSelectionDragStart = undefined;
+    store.onSelectionDrag = undefined;
+    store.onSelectionDragStop = undefined;
     store.onSelectionChange = undefined;
     store.onSelectionStart = undefined;
     store.onSelectionEnd = undefined;
@@ -200,5 +261,7 @@ export class FlowController {
     store.onMoveStart = undefined;
     store.onMove = undefined;
     store.onMoveEnd = undefined;
+    store.onViewportChange = undefined;
+    store.onError = undefined;
   }
 }

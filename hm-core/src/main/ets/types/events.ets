@@ -1,4 +1,4 @@
-import { Connection } from './general';
+import { Connection, XYPosition } from './general';
 import { FlowEdge, FlowEdgeData } from './edge';
 import { FlowNode, FlowNodeData } from './node';
 import { HandleType, OnConnectStartParams } from './handle';
@@ -18,6 +18,12 @@ export type OnNodeDrag = (
   node: FlowNode<FlowNodeData>,
   nodes: FlowNode<FlowNodeData>[],
 ) => void;
+
+export type OnNodeClick = (node: FlowNode<FlowNodeData>) => void;
+export type OnEdgeClick = (edge: FlowEdge<FlowEdgeData>) => void;
+/** Flow-space position of a pane tap. */
+export type OnPaneClick = (position: XYPosition) => void;
+export type OnSelectionDrag = (nodes: FlowNode<FlowNodeData>[]) => void;
 
 export type OnSelectionChange = (selection: FlowSelection) => void;
 export type OnSelectionStart = () => void;

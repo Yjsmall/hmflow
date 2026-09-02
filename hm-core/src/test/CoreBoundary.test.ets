@@ -64,6 +64,24 @@ export default function coreBoundaryTest() {
       expect(store.fitView({ nodeIds: ['hidden'], includeHiddenNodes: true })).assertTrue();
     });
 
+    it('translate_extent_rejects_blocked_pan_and_constrains_all_transforms', 0, () => {
+      const store = makeStore();
+      store.translateExtent = { minX: 0, minY: 0, maxX: 500, maxY: 300 };
+      let moves = 0;
+      store.onMove = () => moves++;
+
+      expect(store.setTransform({ x: 100, y: 100, zoom: 1 })).assertFalse();
+      expect(store.viewport.x).assertEqual(0);
+      expect(store.viewport.y).assertEqual(0);
+      expect(store.panBy({ x: 10, y: 10 })).assertFalse();
+      expect(moves).assertEqual(0);
+
+      expect(store.panBy({ x: -300, y: -300 })).assertTrue();
+      expect(store.viewport.x).assertEqual(-100);
+      expect(store.viewport.y).assertEqual(-100);
+      expect(moves).assertEqual(1);
+    });
+
     it('public_getters_return_copies', 0, () => {
       const store = makeStore();
       const nodes = store.getNodes();
@@ -77,6 +95,27 @@ export default function coreBoundaryTest() {
       edges[0].source = 'changed';
       expect(store.getEdge('e')?.source).assertEqual('a');
       expect((store.getEdge('e')?.data as TestEdgeData).value).assertEqual(8);
+    });
+
+    it('click_protocol_updates_selection_before_emitting_snapshots', 0, () => {
+      const store = makeStore();
+      let nodeSelected = false;
+      let edgeSelected = false;
+      let paneX = 0;
+      store.onNodeClick = (node) => nodeSelected = node.selected === true;
+      store.onEdgeClick = (edge) => edgeSelected = edge.selected === true;
+      store.onPaneClick = (position) => paneX = position.x;
+
+      expect(store.clickNode('a')).assertTrue();
+      expect(nodeSelected).assertTrue();
+      expect(store.clickEdge('e')).assertTrue();
+      expect(edgeSelected).assertTrue();
+      store.setTransform({ x: 10, y: 0, zoom: 2 });
+      expect(store.clickPane({ x: 50, y: 20 })).assertTrue();
+
+      expect(store.getSelection().nodes.length).assertEqual(0);
+      expect(store.getSelection().edges.length).assertEqual(0);
+      expect(paneX).assertEqual(20);
     });
 
     it('handle_registry_supports_replace_remove_node_and_clear', 0, () => {

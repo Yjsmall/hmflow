@@ -2,6 +2,7 @@ import {
   EdgeMarker, EdgePathItem, FlowStore, getEdgeAtPoint, HandleType, MarkerType,
   Position, XYPosition,
 } from 'hm-core';
+import { ConnectionDragController } from '../controllers/ConnectionDragController';
 
 /** Owns the per-edge animation state so ForEach edges animate independently. */
 @ComponentV2
@@ -51,6 +52,22 @@ struct EdgeReconnectHandle {
   @Param item: EdgePathItem | undefined = undefined;
   @Param endpoint: HandleType = HandleType.Source;
   @Param radius: number = 7;
+  private dragPointer: XYPosition = { x: 0, y: 0 };
+  private connectionController: ConnectionDragController =
+    new ConnectionDragController(new FlowStore());
+
+  aboutToAppear(): void {
+    this.connectionController.setStore(this.store);
+  }
+
+  @Monitor('store')
+  onStoreChange(): void {
+    this.connectionController.setStore(this.store);
+  }
+
+  aboutToDisappear(): void {
+    this.connectionController.dispose();
+  }
 
   private centerX(): number {
     if (this.item === undefined) {
@@ -64,6 +81,16 @@ struct EdgeReconnectHandle {
       return 0;
     }
     return this.endpoint === HandleType.Source ? this.item.sourceY : this.item.targetY;
+  }
+
+  private pointerInCanvas(event: GestureEvent, fallback: XYPosition): XYPosition {
+    if (event.fingerList.length === 0) {
+      return fallback;
+    }
+    return {
+      x: event.fingerList[0].globalX - this.store.canvasGlobalX,
+      y: event.fingerList[0].globalY - this.store.canvasGlobalY,
+    };
   }
 
   build() {
@@ -84,30 +111,30 @@ struct EdgeReconnectHandle {
         height: this.radius * 4,
       })
       .priorityGesture(
-        PanGesture({ fingers: 1, distance: 1 })
-          .onActionStart((_event: GestureEvent) => {
+        PanGesture({ fingers: 1, distance: this.store.connectionDragThreshold })
+          .onActionStart((event: GestureEvent) => {
             if (this.item === undefined) {
               return;
             }
-            if (this.store.startReconnect(this.item.id, this.endpoint)) {
-              this.store.updateConnection({ x: this.centerX(), y: this.centerY() });
-            }
+            const fallback = this.store.flowToScreenPosition({
+              x: this.centerX(), y: this.centerY(),
+            });
+            this.dragPointer = this.pointerInCanvas(event, fallback);
+            this.connectionController.startReconnect(
+              this.item.id, this.endpoint, this.dragPointer,
+            );
           })
           .onActionUpdate((event: GestureEvent) => {
-            if (!this.store.connection.inProgress) {
-              return;
-            }
-            const zoom = this.store.renderTransform.zoom;
-            this.store.updateConnection({
-              x: this.centerX() + event.offsetX / zoom,
-              y: this.centerY() + event.offsetY / zoom,
-            });
+            this.dragPointer = this.pointerInCanvas(event, this.dragPointer);
+            this.connectionController.update(this.dragPointer);
           })
-          .onActionEnd((_event: GestureEvent) => {
-            this.store.endConnection();
+          .onActionEnd((event: GestureEvent) => {
+            this.dragPointer = this.pointerInCanvas(event, this.dragPointer);
+            this.connectionController.update(this.dragPointer);
+            this.connectionController.finish();
           })
           .onActionCancel(() => {
-            this.store.cancelConnection();
+            this.connectionController.cancel();
           })
       )
   }
@@ -353,7 +380,7 @@ export struct EdgeRenderer {
           });
           const edge = getEdgeAtPoint(this.store.edgePaths, point);
           if (edge !== undefined) {
-            this.store.toggleEdgeSelected(edge.id);
+            this.store.clickEdge(edge.id);
           }
         })
     )

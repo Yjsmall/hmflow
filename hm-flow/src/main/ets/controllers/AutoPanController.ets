@@ -59,13 +59,22 @@ export class AutoPanController {
     if (movement.x === 0 && movement.y === 0) {
       return movement;
     }
+    if (!this.store.canPanBy(movement)) {
+      return noMovement;
+    }
     if (!this.viewportActive) {
       this.viewportActive = true;
       this.store.beginViewportChange();
     }
+    const before = this.store.getViewport();
     this.store.panBy(movement);
-    this.onPan?.(movement);
-    return movement;
+    const after = this.store.getViewport();
+    const applied: AutoPanResult = {
+      x: after.x - before.x,
+      y: after.y - before.y,
+    };
+    this.onPan?.(applied);
+    return applied;
   }
 
   stop(): void {

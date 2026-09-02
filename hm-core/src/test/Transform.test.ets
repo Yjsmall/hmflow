@@ -1,7 +1,8 @@
 import { describe, it, expect } from '@ohos/hypium';
 import {
-  areSetsEqual, calcAutoPan, clampPosition, getOverlappingArea, getRectsOverlappingArea,
-  getViewportForBounds, nodeHasDimensions, pointToRendererPoint, rendererPointToPoint, snapPosition,
+  areSetsEqual, calcAutoPan, clampPosition, constrainViewport, getOverlappingArea,
+  getRectsOverlappingArea, getViewportForBounds, nodeHasDimensions, pointToRendererPoint,
+  rendererPointToPoint, snapPosition,
 } from '../main/ets/utils/transform';
 import { CoordinateExtent, Dimensions, Padding, Rect, Transform } from '../main/ets/types/general';
 import { FlowNode, FlowNodeData } from '../main/ets/types/node';
@@ -110,6 +111,21 @@ export default function transformTest() {
       );
       expect(sized.x).assertClose(550, 1e-9);
       expect(sized.y).assertClose(580, 1e-9);
+    });
+
+    it('constrainViewport_clamps_and_centers_like_d3_zoom', 0, () => {
+      const large: CoordinateExtent = { minX: 0, minY: 0, maxX: 1000, maxY: 800 };
+      const topLeft = constrainViewport({ x: 100, y: 50, zoom: 1 }, 400, 200, large);
+      expect(topLeft.x).assertEqual(0);
+      expect(topLeft.y).assertEqual(0);
+      const bottomRight = constrainViewport({ x: -900, y: -900, zoom: 1 }, 400, 200, large);
+      expect(bottomRight.x).assertEqual(-600);
+      expect(bottomRight.y).assertEqual(-600);
+
+      const small: CoordinateExtent = { minX: 0, minY: 0, maxX: 100, maxY: 100 };
+      const centered = constrainViewport({ x: -500, y: 500, zoom: 1 }, 400, 200, small);
+      expect(centered.x).assertEqual(150);
+      expect(centered.y).assertEqual(50);
     });
 
     it('overlapping_area_zero_and_ceil', 0, () => {

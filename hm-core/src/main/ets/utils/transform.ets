@@ -17,6 +17,33 @@ export function clamp(val: number, min: number = 0, max: number = 1): number {
   return Math.min(Math.max(val, min), max);
 }
 
+/**
+ * Constrains a viewport transform so the visible flow-space rectangle stays
+ * inside translateExtent. If the extent is smaller than the viewport, it is
+ * centered on that axis, matching d3-zoom's default constrain function.
+ */
+export function constrainViewport(
+  transform: Transform,
+  width: number,
+  height: number,
+  translateExtent: CoordinateExtent,
+): Transform {
+  if (width <= 0 || height <= 0) {
+    return { x: transform.x, y: transform.y, zoom: transform.zoom };
+  }
+
+  const minX = width - translateExtent.maxX * transform.zoom;
+  const maxX = -translateExtent.minX * transform.zoom;
+  const minY = height - translateExtent.maxY * transform.zoom;
+  const maxY = -translateExtent.minY * transform.zoom;
+
+  return {
+    x: minX > maxX ? (minX + maxX) / 2 : clamp(transform.x, minX, maxX),
+    y: minY > maxY ? (minY + maxY) / 2 : clamp(transform.y, minY, maxY),
+    zoom: transform.zoom,
+  };
+}
+
 export interface AutoPanResult extends XYPosition {
 }
 

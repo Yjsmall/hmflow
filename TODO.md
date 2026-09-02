@@ -112,9 +112,9 @@
 
 ### 6.2 高影响功能缺口（每项含单测 + 真机回归）
 
-1. **translateExtent（视口边界约束）🔴**：panBy/setTransform 无边界检查
-   （对照 XYPanZoom.ts:233-246 setViewportConstrained）。补 `translateExtent`
-   参数 + panBy 返回 `boolean`（被约束拒绝时 false），autoPan 依赖该返回值。
+1. **translateExtent（视口边界约束）✅**：`panBy/setTransform/zoom/fitView`
+   统一通过 d3-zoom 等价约束，`panBy` 返回是否发生实际位移；autoPan 使用约束后的
+   真实位移补偿节点和连线。
 2. **内置节点类型 input/output/group 🔴**：DefaultNode.ets 仅 default 单把手双侧；
    对照 react/src/components/Nodes/{InputNode,OutputNode,GroupNode}.tsx。
 3. **多选拖动组内几何一致性 🟡**：以首个选中节点计算统一 snap 偏移与整体
@@ -124,20 +124,25 @@
    绝对位置（对照 XYResizer.ts:194-215），父容器缩放子节点不漂移。
 5. **拖拽过程实时受控变更 ✅**：NodeDragController 已对齐原版
    updateNodePositions，逐帧发送 `dragging=true`，结束前发送 `dragging=false`。
-6. **autoPanOnConnect 🟡**：连线拖至边缘自动滚屏（对照 XYHandle.ts:81-89）。
-7. **connectionDragThreshold / nodeDragThreshold 🟡**：现为 PanGesture distance:1
-   写死（NodeWrapper.ets:215），补阈值参数区分 tap 与 drag。
-8. **onPaneClick / onNodeClick / onEdgeClick 🟡**：per-element 点击回调整体缺失。
+6. **autoPanOnConnect ✅**：ConnectionDragController 以屏幕指针为事实源，滚屏后重新
+   投影 flow 坐标，并统一清理 connection/reconnect timer。
+7. **connectionDragThreshold / nodeDragThreshold ✅**：公开参数直接驱动 ArkUI
+   PanGesture distance，并在 Controller 中归一化非负值。
+8. **onPaneClick / onNodeClick / onEdgeClick ✅**：Store 先提交选择迁移，再回调
+   不可变节点/边快照或画布 flow 坐标。
 9. **EdgeMarker 字符串形式 🟡**：`markerEnd: 'arrow'` 快捷写法 + markerUnits/orient。
 10. **isInputDOMNode 🟡**：蓝牙键盘在输入框聚焦时屏蔽 Delete 删除与方向键移动。
-11. **selectNodesOnDrag=false 分支 🟡**：拖拽前清空选中（XYDrag.ts:275-280）。
-12. **onSelectionDragStart/Stop 回调 🟡**（对照 NodesSelection 语义）。
+11. **selectNodesOnDrag=false 分支 ✅**：拖动未选中节点前清空原选择；默认 true 时
+    拖拽起点选中该节点。
+12. **onSelectionDragStart/Drag/Stop 回调 ✅**：多节点拖动由 NodeDragController
+    发送选择组快照。
 
 ### 6.3 API 面补齐（目标：宿主当组件用，不改源码即可定制）
 
-1. **回调/配置 props**：defaultEdgeOptions、connectionLineType/LineStyle、
-   fitViewOptions（含 padding/nodes）、nodeOrigin、defaultViewport、
-   deleteKeyCode/multiSelectionKeyCode 键位配置、Background gap [x,y] 元组与 bgColor。
+1. **回调/配置 props（部分完成）**：已补 connectionLineType/LineStyle、
+   fitViewOptions、defaultViewport、受控 viewport/onViewportChange、translateExtent；
+   剩余 defaultEdgeOptions、nodeOrigin、deleteKeyCode/multiSelectionKeyCode 键位配置、
+   Background gap [x,y] 元组与 bgColor。
 2. **MiniMap 可配**：nodeColor/strokeColor 回调、maskColor、zoomable、位置 prop
    （现写死右下角，对照 HmFlow.ets:257-260）。
 3. **Controls/Panel 位置与自定义**：orientation/position prop、多 Panel 并存。
@@ -149,11 +154,13 @@
 ### 6.4 架构对齐（配合"当组件用"的目标）
 
 1. **FlowStore 行为域拆分（进行中）**：已新增 FlowController、
-   CanvasGestureController、NodeDragController、AutoPanController 和可注入
-   FrameScheduler；FlowStore 保持门面。connection / resize 后续继续按同一模式提取。
+   CanvasGestureController、NodeDragController、ConnectionDragController、
+   AutoPanController 和可注入 FrameScheduler；FlowStore 保持门面。resize 后续继续按
+   同一模式提取。
 2. **主题常量集中**：#1a73e8×11、24×11、键码 23/62/66 等抽到
    `hm-flow/src/main/ets/theme.ets`，与 constants.ts 对齐命名。
-3. **错误回调透出**：FlowStore.onError 以 @Event 暴露到 HmFlow props。
+3. **错误回调透出 ✅**：FlowStore.onError 已通过 FlowController 生命周期以 @Event
+   暴露到 HmFlow props。
 
 ### 6.5 测试补齐（对齐"黄金值对拍 + 分层"策略）
 
@@ -223,10 +230,19 @@
   在切换和销毁时解绑组件回调。
 - GraphView/NodeWrapper 只负责 ArkUI 事件适配，手势状态机和 timer 生命周期可在
   本地 Hypium 测试中确定性驱动。
-- 新增 hm-core 6 个边界测试与 hm-flow 9 个 Controller 测试；两模块测试源码均通过
-  UnitTestArkTS。官方 Local Test 命令应使用 `-p module=hm_flow`，不能带
+- 当前共有 hm-core 184、hm-flow 13、entry 1 个 Local Test 声明（合计 198）；
+  三模块测试源码均通过 UnitTestArkTS。官方 Local Test 命令应使用
+  `-p module=hm_flow`，不能带
   `@default`。当前 HarmonyOS 26.0.0 Linux Previewer 明确报告
   `JsApp::Run ability start failed.Linux is not supported.`；Hvigor 未处理其提前退出，
   因而只打印 `Linux` 后持续等待。这些用例需在 Windows/macOS DevEco 环境执行并以
   `.test/default/intermediates/test/coverage_data/test_result.txt` 为准，不能把仅编译
   通过记录为运行全绿。ArkUI/系统 API/真实手势继续由 ohosTest 与真机 parity 覆盖。
+
+### 7.4 关键公共接口补齐（2026-09-02）
+
+- 视口新增 default/controlled viewport、onViewportChange、fitViewOptions 和
+  translateExtent；有限边界小于画布时按 d3-zoom 语义居中。
+- 新增节点/边/画布点击协议、selectNodesOnDrag、选择组拖动生命周期和可配置拖拽阈值。
+- ConnectionDragController 统一普通连线与 reconnect 的坐标更新、autoPan 和清理；
+  connectionLineType/LineStyle、autoPanOnConnect、onError 已从 HmFlow 公开。

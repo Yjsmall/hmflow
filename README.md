@@ -230,6 +230,15 @@ HmFlow({
 
 ```ets
 HmFlow({
+  fitViewOnInit: false,
+  defaultViewport: { x: 20, y: 30, zoom: 1 },
+  // 可选受控视口；宿主在 onViewportChange 中替换该对象
+  viewport: this.viewport,
+  onViewportChange: (viewport: Viewport) => {
+    this.viewport = viewport;
+  },
+  // 限制可见 flow 坐标范围
+  translateExtent: { minX: 0, minY: 0, maxX: 1600, maxY: 1200 },
   selectionMode: SelectionMode.Full,
   snapToGrid: true,
   snapGrid: { x: 20, y: 20 },
@@ -244,8 +253,12 @@ HmFlow({
   backgroundVariant: BackgroundVariant.Cross,
   backgroundGap: 24,
   autoPanOnNodeDrag: true,
+  autoPanOnConnect: true,
   autoPanOnSelection: true,
   autoPanSpeed: 15,
+  nodeDragThreshold: 1,
+  connectionDragThreshold: 1,
+  selectNodesOnDrag: true,
   edgesReconnectable: true,
 })
 ```
@@ -281,9 +294,16 @@ HmFlow({
   onMoveStart: (viewport: Viewport) => {},
   onMove: (viewport: Viewport) => {},
   onMoveEnd: (viewport: Viewport) => {},
+  onViewportChange: (viewport: Viewport) => {},
+  onPaneClick: (position) => {},
+  onNodeClick: (node) => {},
+  onEdgeClick: (edge) => {},
   onNodeDragStart: (node, draggedNodes) => {},
   onNodeDrag: (node, draggedNodes) => {},
   onNodeDragStop: (node, draggedNodes) => {},
+  onSelectionDragStart: (nodes) => {},
+  onSelectionDrag: (nodes) => {},
+  onSelectionDragStop: (nodes) => {},
   onConnectStart: (params: OnConnectStartParams) => {},
   onConnectEnd: (connection: Connection | undefined) => {},
   onSelectionChange: (selection: FlowSelection) => {},

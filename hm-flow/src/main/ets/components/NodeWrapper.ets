@@ -111,7 +111,7 @@ export struct NodeWrapper {
       // Keep the threshold aligned with the canvas PanGesture. A larger
       // threshold lets the ancestor canvas recognizer win first on device,
       // which turns a node drag into a viewport pan.
-      PanGesture({ fingers: 1, distance: 1 })
+      PanGesture({ fingers: 1, distance: this.store.nodeDragThreshold })
         .onActionStart((event: GestureEvent) => {
           if (this.node === undefined) {
             return;
@@ -138,7 +138,7 @@ export struct NodeWrapper {
         .onAction(() => {
           if (this.node !== undefined) {
             if (this.store.interactive) {
-              this.store.toggleNodeSelected(this.node.id);
+              this.store.clickNode(this.node.id);
             }
           }
         })

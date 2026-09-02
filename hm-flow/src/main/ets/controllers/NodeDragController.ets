@@ -14,6 +14,7 @@ export class NodeDragController {
   private autoPanFlowOffset: XYPosition = { x: 0, y: 0 };
   private primaryNodeId: string | undefined = undefined;
   private active: boolean = false;
+  private draggingSelection: boolean = false;
 
   constructor(
     store: FlowStore,
@@ -39,6 +40,14 @@ export class NodeDragController {
       return false;
     }
 
+    if ((!this.store.selectNodesOnDrag || !node.selectable) && !node.selected) {
+      this.store.clearSelection();
+    } else if (this.store.selectNodesOnDrag && node.selectable && !node.selected) {
+      const selected = new Set<string>();
+      selected.add(node.id);
+      this.store.setSelection(selected);
+    }
+
     this.startPositions = node.selected
       ? this.store.snapshotSelectedPositions()
       : new Map<string, XYPosition>();
@@ -49,6 +58,7 @@ export class NodeDragController {
     this.autoPanFlowOffset = { x: 0, y: 0 };
     this.primaryNodeId = node.id;
     this.active = true;
+    this.draggingSelection = this.startPositions.size > 1;
     node.dragging = true;
     this.autoPan.start(pointer, this.store.autoPanOnNodeDrag, (movement: AutoPanResult) => {
       const zoom = this.store.getZoom();
@@ -60,7 +70,11 @@ export class NodeDragController {
       this.updateDraggedNodes();
       this.emitPositionChanges(true);
     });
-    this.store.onNodeDragStart?.(this.eventNode(node), this.eventDraggedNodes());
+    const draggedNodes = this.eventDraggedNodes();
+    this.store.onNodeDragStart?.(this.eventNode(node), draggedNodes);
+    if (this.draggingSelection) {
+      this.store.onSelectionDragStart?.(draggedNodes);
+    }
     return true;
   }
 
@@ -78,7 +92,11 @@ export class NodeDragController {
     this.emitPositionChanges(true);
     const node = this.primaryNode();
     if (node !== undefined) {
-      this.store.onNodeDrag?.(this.eventNode(node), this.eventDraggedNodes());
+      const draggedNodes = this.eventDraggedNodes();
+      this.store.onNodeDrag?.(this.eventNode(node), draggedNodes);
+      if (this.draggingSelection) {
+        this.store.onSelectionDrag?.(draggedNodes);
+      }
     }
     return true;
   }
@@ -92,8 +110,13 @@ export class NodeDragController {
     this.emitPositionChanges(false);
     const node = this.primaryNode();
     if (node !== undefined) {
-      this.store.onNodeDragStop?.(this.eventNode(node), this.eventDraggedNodes());
+      const draggedNodes = this.eventDraggedNodes();
+      this.store.onNodeDragStop?.(this.eventNode(node), draggedNodes);
+      if (this.draggingSelection) {
+        this.store.onSelectionDragStop?.(draggedNodes);
+      }
     }
+    this.draggingSelection = false;
     this.primaryNodeId = undefined;
     this.startPositions.clear();
     return true;
