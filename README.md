@@ -52,6 +52,7 @@ interface MyNodeData extends FlowNodeData {
 
 - **平移缩放**：画布 `PanGesture` + `PinchGesture`，并支持平板触控板双指平移/捏合、鼠标滚轮缩放和空白画布双击缩放；缩放不动点公式与 d3-zoom 一致
 - **节点拖拽**：屏幕位移 ÷ zoom 换算 flow 坐标；拖拽结束通过 `onNodesChange` 回调宿主
+- **节点内控件**：`NodeInteractionRegion` 隔离 TextInput、Slider、List、Button 等控件的拖拽、滚轮和画布快捷键；也可声明专用节点拖拽句柄
 - **嵌套子流程**：`parentId` 支持任意深度父子坐标；子节点 `position` 相对父节点，渲染、拖拽、边、fitView 与 MiniMap 统一使用绝对坐标
 - **连线**：从 handle 拖出连线（蓝色=有效，红色=无效，灰色=未定），松手命中后触发 `onConnect`
 - **框选/多选**：`selectMode` 开启后画布拖拽画框；`selectionMode` 支持 Partial/Full；点按节点切换选中；拖动已选中节点整组移动
@@ -113,6 +114,56 @@ HandleComponent({
 
 默认支持点按起点 Handle、再点按终点 Handle 完成连线，可通过
 `HmFlow({ connectOnClick: false })` 关闭并仅保留拖拽连线。
+
+富交互节点使用 `NodeInteractionRegion` 包住输入区。它是 ArkUI 原生的
+`dragHandle` / `nodrag` / `nowheel` 等效能力；`store` 必须与 `HmFlow` 使用同一实例，
+`regionId` 在节点内保持唯一。受保护区域内的按键会在控件处理后停止向画布冒泡。
+
+```ets
+@Builder
+function editorContent() {
+  TextInput({ placeholder: '节点名称' })
+}
+
+@Builder
+function editorNode(node: InternalNode) {
+  Column() {
+    NodeInteractionRegion({
+      store: flowStore,
+      nodeId: node.id,
+      regionId: 'editor',
+      content: wrapBuilder(editorContent),
+    })
+  }
+}
+```
+
+如果节点只能从标题栏拖动，将标题栏区域设置为 `DragHandle`；该节点登记任意
+DragHandle 后，其余区域默认不能启动节点拖拽。
+
+```ets
+NodeInteractionRegion({
+  store: flowStore,
+  nodeId: node.id,
+  regionId: 'header',
+  role: NodeInteractionRole.DragHandle,
+  blockWheel: false,
+  blockShortcuts: false,
+  content: wrapBuilder(headerContent),
+})
+```
+
+## 大图性能
+
+`FlowStore` 缓存边的路径几何和节点 z 顺序。边仅在端点、Handle、类型或
+`pathOptions` 变化时重算；选择、标签和样式变化仍生成新的渲染投影，但不会重复执行
+Bezier/SmoothStep 路径算法。`onlyRenderVisibleElements` 开启后，视口变化复用 z 顺序，
+只做一次有序可见性过滤。
+
+1000 节点/999 边的确定性回归结果：首次派生 999 次路径计算；边集合不变时再次派生
+999 次全部命中缓存；只移动中间一个节点时仅 2 条相邻边重算，其余 997 条命中缓存。
+500 节点连续三次视口派生只执行 1 次节点排序。可通过
+`store.getPerformanceStats()` 读取这些诊断计数。
 
 ## 嵌套子流程
 
@@ -249,6 +300,7 @@ HmFlow({
   miniMapWidth: 180,
   miniMapHeight: 120,
   miniMapPannable: true,
+  miniMapZoomable: true,
 })
 ```
 
@@ -273,6 +325,7 @@ HmFlow({
   zoomOnTrackpadPinch: true,
   zoomOnScroll: true,
   zoomOnDoubleClick: true,
+  zoomOnPinch: true,
   panOnScrollMode: PanOnScrollMode.Free,
   panOnScrollSpeed: 0.5,
   wheelZoomSpeed: 0.002,
@@ -300,11 +353,27 @@ HmFlow({
   // Loose 允许同类型 Handle 互连；连接命中半径单位为 vp
   connectionMode: ConnectionMode.Loose,
   connectionRadius: 32,
+  reconnectRadius: 10,
+  nodesDraggable: true,
+  nodesConnectable: true,
+  elementsSelectable: true,
+  panOnDrag: true,
+  nodeOrigin: { x: 0, y: 0 },
+  defaultEdgeOptions: {
+    type: 'smoothstep',
+    interactionWidth: 24,
+    reconnectable: HandleType.Target,
+  },
   // React Flow 默认值也是 false；开启时只挂载视口内节点
   onlyRenderVisibleElements: false,
   elevateNodesOnSelect: true,
   backgroundVariant: BackgroundVariant.Cross,
   backgroundGap: 24,
+  backgroundGapX: 24,
+  backgroundGapY: 32,
+  backgroundOffsetX: 0,
+  backgroundOffsetY: 0,
+  backgroundFillColor: '#ffffff',
   autoPanOnNodeDrag: true,
   autoPanOnConnect: true,
   autoPanOnSelection: true,
@@ -337,6 +406,10 @@ HmFlow({
 
 独立工具函数 `reconnectEdge` 默认按新连接重新生成边 ID；Store 内部重连会保留
 原 ID，以保持 ArkUI keyed 组件和动画状态稳定。
+
+逐边设置 `reconnectable: HandleType.Source` 或 `HandleType.Target` 可只开放一个端点；
+布尔值仍用于同时启用/禁用两端。`reconnectRadius` 控制平板上的端点控制点半径，
+实际触摸响应区仍保证至少 48vp。
 
 ## 生命周期事件
 
@@ -460,6 +533,8 @@ HmFlow({
   nodeToolbar: wrapBuilder(nodeTools),
   edgeToolbar: wrapBuilder(edgeTools),
   showControls: true,
+  controlsOrientation: ControlsOrientation.Horizontal,
+  controlsFitViewOptions: { padding: { ratio: 0.15 } },
 })
 ```
 

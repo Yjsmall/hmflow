@@ -390,6 +390,39 @@ export default function flowStoreTest() {
       expect(item.markerEnd?.width).assertEqual(18);
     });
 
+    it('applies_default_edge_options_without_overriding_edge_values', 0, () => {
+      const store = makeStore();
+      store.defaultEdgeOptions = {
+        type: 'straight', interactionWidth: 32, selectable: false,
+        reconnectable: HandleType.Target,
+      };
+      store.setEdges([
+        { id: 'defaulted', source: 'a', target: 'b' },
+        { id: 'override', source: 'a', target: 'b', type: 'smoothstep', selectable: true },
+      ]);
+
+      expect(store.getEdge('defaulted')?.type).assertEqual('straight');
+      expect(store.getEdge('defaulted')?.interactionWidth).assertEqual(32);
+      expect(store.getEdge('defaulted')?.selectable).assertFalse();
+      expect(store.getEdge('override')?.type).assertEqual('smoothstep');
+      expect(store.getEdge('override')?.selectable).assertTrue();
+      const defaulted = store.edgePaths.find((item) => item.id === 'defaulted');
+      expect(defaulted?.sourceReconnectable).assertFalse();
+      expect(defaulted?.targetReconnectable).assertTrue();
+    });
+
+    it('applies_global_node_origin_when_node_omits_origin', 0, () => {
+      const store = new FlowStore();
+      store.nodeOrigin = { x: 0.5, y: 0.5 };
+      store.setNodes([{
+        id: 'centered', position: { x: 100, y: 80 }, width: 40, height: 20,
+        data: { label: 'centered' } as TestNodeData,
+      }]);
+
+      expect(store.nodeLookup.get('centered')?.positionAbsolute.x).assertEqual(80);
+      expect(store.nodeLookup.get('centered')?.positionAbsolute.y).assertEqual(70);
+    });
+
     it('edgePaths_applies_path_style_and_z_options', 0, () => {
       const store = makeStore();
       store.setEdges([
@@ -651,6 +684,16 @@ export default function flowStoreTest() {
       }]);
       expect(store.startReconnect('locked', HandleType.Target)).assertFalse();
       expect(store.connection.inProgress).assertFalse();
+    });
+
+    it('reconnect_respects_endpoint_specific_reconnectable', 0, () => {
+      const store = makeStore();
+      store.setEdges([{
+        id: 'source-only', source: 'a', target: 'b', reconnectable: HandleType.Source,
+      }]);
+      expect(store.startReconnect('source-only', HandleType.Target)).assertFalse();
+      expect(store.startReconnect('source-only', HandleType.Source)).assertTrue();
+      store.cancelConnection();
     });
 
     it('connection_lifecycle', 0, () => {

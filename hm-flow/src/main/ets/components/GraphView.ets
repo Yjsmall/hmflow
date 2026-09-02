@@ -51,9 +51,15 @@ export struct GraphView {
   @Param panOnScrollSpeed: number = 0.5;
   @Param wheelZoomSpeed: number = 0.002;
   @Param zoomOnDoubleClick: boolean = true;
+  @Param zoomOnPinch: boolean = true;
   @Param showBackground: boolean = true;
   @Param backgroundVariant: BackgroundVariant = BackgroundVariant.Dots;
   @Param backgroundGap: number = 24;
+  @Param backgroundGapX: number | undefined = undefined;
+  @Param backgroundGapY: number | undefined = undefined;
+  @Param backgroundOffsetX: number = 0;
+  @Param backgroundOffsetY: number = 0;
+  @Param backgroundFillColor: string = 'transparent';
   @Param backgroundPatternColor: string = '#d4d4d4';
 
   private gestureController: CanvasGestureController =
@@ -169,13 +175,16 @@ export struct GraphView {
   }
 
   private handleAxisEvent(event: AxisEvent): void {
+    if (event.action === AxisAction.END || event.action === AxisAction.CANCEL) {
+      this.viewportInputController.end();
+      return;
+    }
+    if (this.store.nodeInteractionRegistry.blocksViewportAxis(event.windowX, event.windowY)) {
+      return;
+    }
     if (event.action === AxisAction.BEGIN) {
       this.viewportInputController.setOptions(this.viewportInputOptions());
       this.viewportInputController.begin();
-      return;
-    }
-    if (event.action === AxisAction.END || event.action === AxisAction.CANCEL) {
-      this.viewportInputController.end();
       return;
     }
     if (event.action !== AxisAction.UPDATE) {
@@ -252,6 +261,11 @@ export struct GraphView {
           store: this.store,
           variant: this.backgroundVariant,
           gap: this.backgroundGap,
+          gapX: this.backgroundGapX,
+          gapY: this.backgroundGapY,
+          offsetX: this.backgroundOffsetX,
+          offsetY: this.backgroundOffsetY,
+          backgroundFillColor: this.backgroundFillColor,
           dotColor: this.backgroundPatternColor,
         })
       }
@@ -332,7 +346,9 @@ export struct GraphView {
           }),
         PinchGesture({ fingers: 2 })
           .onActionStart((_event: GestureEvent) => {
-            this.gestureController.startPinch();
+            if (this.zoomOnPinch) {
+              this.gestureController.startPinch();
+            }
           })
           .onActionUpdate((event: GestureEvent) => {
             this.gestureController.updatePinch(event.scale, {

@@ -12,6 +12,8 @@ import edgeGeneralTest from './EdgeGeneral.test';
 import connectionsTest from './Connections.test';
 import coreBoundaryTest from './CoreBoundary.test';
 import publicUtilsTest from './PublicUtils.test';
+import nodeInteractionRegistryTest from './NodeInteractionRegistry.test';
+import performanceTest from './Performance.test';
 
 export default function testsuite() {
   transformTest();
@@ -28,4 +30,6 @@ export default function testsuite() {
   connectionsTest();
   coreBoundaryTest();
   publicUtilsTest();
+  nodeInteractionRegistryTest();
+  performanceTest();
 }

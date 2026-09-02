@@ -7,6 +7,7 @@ import {
 import {
   FlowNode, FlowNodeData, NodeExtentType, NodeHandle, NodeMeasured,
 } from './node';
+import { HandleType } from './handle';
 
 export interface FlowSnapshot {
   nodes: FlowNode<FlowNodeData>[];
@@ -62,7 +63,7 @@ export interface FlowEdgeUpdate {
   hidden?: boolean;
   deletable?: boolean;
   selectable?: boolean;
-  reconnectable?: boolean;
+  reconnectable?: boolean | HandleType;
   label?: string;
   data?: FlowEdgeData;
   selected?: boolean;

@@ -126,5 +126,10 @@ export {
 } from './src/main/ets/utils/edgeHitTest';
 
 // store
-export { FlowStore, ViewportState, ConnectionState } from './src/main/ets/store/FlowStore';
+export {
+  FlowStore, ViewportState, ConnectionState, FlowPerformanceStats,
+} from './src/main/ets/store/FlowStore';
 export { HandleRegistry } from './src/main/ets/store/HandleRegistry';
+export {
+  NodeInteractionBounds, NodeInteractionRegistry, NodeInteractionRole,
+} from './src/main/ets/store/NodeInteractionRegistry';

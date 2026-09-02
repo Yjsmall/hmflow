@@ -28,6 +28,7 @@ export class FlowControllerOptions {
   defaultEdgeOptions: DefaultEdgeOptions | undefined = undefined;
   connectionMode: ConnectionMode = ConnectionMode.Strict;
   connectionRadius: number = 20;
+  reconnectRadius: number = 10;
   elevateNodesOnSelect: boolean = true;
   elevateEdgesOnSelect: boolean = false;
   autoPanOnNodeDrag: boolean = true;
@@ -48,6 +49,10 @@ export class FlowControllerOptions {
   interactive: boolean = true;
   keyboardAccessible: boolean = true;
   keyboardInputActive: boolean = false;
+  nodesDraggable: boolean = true;
+  nodesConnectable: boolean = true;
+  elementsSelectable: boolean = true;
+  panOnDrag: boolean = true;
 }
 
 /** Callback bridge kept separate from options so event replacement stays explicit. */
@@ -114,8 +119,14 @@ export class FlowController {
   }
 
   syncOptions(options: FlowControllerOptions): void {
+    const reapplyElements = this.options.defaultEdgeOptions !== options.defaultEdgeOptions ||
+      this.options.nodeOrigin.x !== options.nodeOrigin.x ||
+      this.options.nodeOrigin.y !== options.nodeOrigin.y;
     this.options = options;
     this.applyOptions();
+    if (reapplyElements) {
+      this.applyElements();
+    }
   }
 
   syncElements(
@@ -161,6 +172,7 @@ export class FlowController {
     this.store.setDefaultEdgeOptions(options.defaultEdgeOptions);
     this.store.connectionMode = options.connectionMode;
     this.store.connectionRadius = options.connectionRadius;
+    this.store.reconnectRadius = Math.max(options.reconnectRadius, 4);
     this.store.setElevateNodesOnSelect(options.elevateNodesOnSelect);
     this.store.elevateEdgesOnSelect = options.elevateEdgesOnSelect;
     this.store.autoPanOnNodeDrag = options.autoPanOnNodeDrag;
@@ -184,6 +196,10 @@ export class FlowController {
     if (!options.interactive || !options.keyboardAccessible || options.keyboardInputActive) {
       this.store.multiSelectionActive = false;
     }
+    this.store.nodesDraggable = options.nodesDraggable;
+    this.store.nodesConnectable = options.nodesConnectable;
+    this.store.elementsSelectable = options.elementsSelectable;
+    this.store.panOnDrag = options.panOnDrag;
     this.store.syncViewport(this.store.getViewport());
     if (options.viewport !== undefined) {
       this.store.syncViewport(options.viewport);

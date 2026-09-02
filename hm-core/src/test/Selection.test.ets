@@ -50,6 +50,55 @@ export default function selectionTest() {
       expect(store.nodeLookup.get('a')?.selected).assertTrue();
       expect(store.nodeLookup.get('b')?.selected).assertTrue();
       expect(store.nodeLookup.get('c')?.selected).assertFalse();
+      expect(store.edgeLookup.get('e-ab')?.selected).assertTrue();
+      expect(store.edgeLookup.get('e-bc')?.selected).assertTrue();
+    });
+
+    it('box_selection_updates_nodes_and_edges_before_pointer_up', 0, () => {
+      const store = makeSelectionStore();
+      let selectionChanges = 0;
+      let nodeChanges = 0;
+      let edgeChanges = 0;
+      store.onSelectionChange = () => selectionChanges++;
+      store.onNodesChange = (changes: NodeChange<FlowNodeData>[]) => nodeChanges += changes.length;
+      store.onEdgesChange = (changes: EdgeChange<FlowEdgeData>[]) => edgeChanges += changes.length;
+
+      store.startSelection({ x: -10, y: -10 });
+      store.updateSelection({ x: 150, y: 100 });
+
+      expect(store.nodeLookup.get('a')?.selected).assertTrue();
+      expect(store.edgeLookup.get('e-ab')?.selected).assertTrue();
+      expect(store.edgeLookup.get('e-bc')?.selected ?? false).assertFalse();
+      expect(nodeChanges).assertEqual(1);
+      expect(edgeChanges).assertEqual(1);
+      expect(selectionChanges).assertEqual(1);
+      store.endSelection();
+      expect(selectionChanges).assertEqual(1);
+    });
+
+    it('box_selection_replaces_live_selection_as_rect_moves', 0, () => {
+      const store = makeSelectionStore();
+      store.startSelection({ x: -10, y: -10 });
+      store.updateSelection({ x: 150, y: 100 });
+      expect(store.nodeLookup.get('a')?.selected).assertTrue();
+
+      store.updateSelection({ x: -5, y: -5 });
+      expect(store.nodeLookup.get('a')?.selected).assertFalse();
+      expect(store.edgeLookup.get('e-ab')?.selected).assertFalse();
+    });
+
+    it('box_selection_skips_non_selectable_connected_edges', 0, () => {
+      const store = makeSelectionStore();
+      store.setEdges([
+        { id: 'locked', source: 'a', target: 'b', selectable: false },
+        { id: 'open', source: 'a', target: 'c' },
+      ]);
+
+      store.startSelection({ x: -10, y: -10 });
+      store.updateSelection({ x: 150, y: 100 });
+
+      expect(store.edgeLookup.get('locked')?.selected ?? false).assertFalse();
+      expect(store.edgeLookup.get('open')?.selected).assertTrue();
     });
 
     it('box_selection_emits_select_changes', 0, () => {
@@ -152,6 +201,19 @@ export default function selectionTest() {
       ]);
       store.toggleEdgeSelected('locked');
       expect(store.edgeLookup.get('locked')?.selected).assertUndefined();
+    });
+
+    it('global_elements_selectable_disables_user_selection', 0, () => {
+      const store = makeSelectionStore();
+      store.elementsSelectable = false;
+      store.toggleNodeSelected('a');
+      store.toggleEdgeSelected('e-ab');
+      store.startSelection({ x: -10, y: -10 });
+      store.updateSelection({ x: 250, y: 150 });
+
+      expect(store.getSelection().nodes.length).assertEqual(0);
+      expect(store.getSelection().edges.length).assertEqual(0);
+      expect(store.userSelectionRect).assertUndefined();
     });
 
     it('delete_selected_edge', 0, () => {

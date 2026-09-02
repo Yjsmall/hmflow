@@ -139,7 +139,8 @@ export struct HandleComponent {
 
   private canStart(): boolean {
     const node = this.store.nodeLookup.get(this.nodeId);
-    return node !== undefined && node.connectable && this.store.interactive &&
+    return node !== undefined && node.connectable && this.store.nodesConnectable &&
+      this.store.interactive &&
       this.isConnectable && this.isConnectableStart;
   }
 
@@ -222,7 +223,7 @@ export struct HandleComponent {
   }
 
   private activateClickConnection(): void {
-    if (!this.store.connectOnClick || !this.store.interactive) {
+    if (!this.store.connectOnClick || !this.store.nodesConnectable || !this.store.interactive) {
       return;
     }
     if (this.store.connection.inProgress) {

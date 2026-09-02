@@ -19,7 +19,9 @@ export function edgeRenderKey(item: EdgePathItem): string {
     `${item.type ?? ''}|${item.label ?? ''}|${item.labelX}|${item.labelY}|` +
     `${item.source}|${item.target}|${item.sourceX}|${item.sourceY}|` +
     `${item.targetX}|${item.targetY}|${item.sourcePosition}|${item.targetPosition}|` +
-    `${item.interactionWidth}|${item.zIndex}|${item.focusable}|${item.ariaLabel ?? ''}|` +
+    `${item.selectable}|${item.reconnectable}|${item.sourceReconnectable}|` +
+    `${item.targetReconnectable}|${item.interactionWidth}|` +
+    `${item.zIndex}|${item.focusable}|${item.ariaLabel ?? ''}|` +
     `${item.style?.strokeColor ?? ''}|${item.style?.strokeWidth ?? 0}|` +
     `${item.style?.selectedStrokeColor ?? ''}|${item.style?.selectedStrokeWidth ?? 0}|` +
     `${item.style?.dashLength ?? 0}|${item.style?.dashGap ?? 0}|` +
@@ -77,7 +79,6 @@ struct EdgeReconnectHandle {
   @Param store: FlowStore = new FlowStore();
   @Param item: EdgePathItem | undefined = undefined;
   @Param endpoint: HandleType = HandleType.Source;
-  @Param radius: number = 7;
   private dragPointer: XYPosition = { x: 0, y: 0 };
   private connectionController: ConnectionDragController =
     new ConnectionDragController(new FlowStore());
@@ -109,6 +110,10 @@ struct EdgeReconnectHandle {
     return this.endpoint === HandleType.Source ? this.item.sourceY : this.item.targetY;
   }
 
+  private radius(): number {
+    return Math.max(this.store.reconnectRadius, 4);
+  }
+
   private pointerInCanvas(event: GestureEvent, fallback: XYPosition): XYPosition {
     if (event.fingerList.length === 0) {
       return fallback;
@@ -121,18 +126,18 @@ struct EdgeReconnectHandle {
 
   build() {
     Row()
-      .width(this.radius * 2)
-      .height(this.radius * 2)
+      .width(this.radius() * 2)
+      .height(this.radius() * 2)
       .position({
-        x: this.centerX() - this.radius,
-        y: this.centerY() - this.radius,
+        x: this.centerX() - this.radius(),
+        y: this.centerY() - this.radius(),
       })
-      .borderRadius(this.radius)
+      .borderRadius(this.radius())
       .backgroundColor('#ffffff')
       .border({ width: 2, color: '#1a73e8' })
       .responseRegion({
-        x: (this.radius * 2 - 48 / this.store.renderTransform.zoom) / 2,
-        y: (this.radius * 2 - 48 / this.store.renderTransform.zoom) / 2,
+        x: (this.radius() * 2 - 48 / this.store.renderTransform.zoom) / 2,
+        y: (this.radius() * 2 - 48 / this.store.renderTransform.zoom) / 2,
         width: 48 / this.store.renderTransform.zoom,
         height: 48 / this.store.renderTransform.zoom,
       })
@@ -350,16 +355,20 @@ export struct EdgeReconnectRenderer {
         this.reconnectableEdges,
         (item: EdgePathItem) => {
           if (this.store.interactive) {
-            EdgeReconnectHandle({
-              store: this.store,
-              item,
-              endpoint: HandleType.Source,
-            })
-            EdgeReconnectHandle({
-              store: this.store,
-              item,
-              endpoint: HandleType.Target,
-            })
+            if (item.sourceReconnectable) {
+              EdgeReconnectHandle({
+                store: this.store,
+                item,
+                endpoint: HandleType.Source,
+              })
+            }
+            if (item.targetReconnectable) {
+              EdgeReconnectHandle({
+                store: this.store,
+                item,
+                endpoint: HandleType.Target,
+              })
+            }
           }
         },
         (item: EdgePathItem) => `${item.id}|${item.d}`,

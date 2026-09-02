@@ -106,6 +106,16 @@ export default function gestureControllersTest() {
       expect(controller.startPinch()).assertFalse();
     });
 
+    it('canvas_controller_respects_pan_on_drag_false', 0, () => {
+      const store = makeStore();
+      store.panOnDrag = false;
+      const controller = new CanvasGestureController(store, new TestFrameScheduler());
+
+      expect(controller.startPan({ x: 100, y: 100 }, false)).assertFalse();
+      expect(controller.updatePan({ x: 20, y: 10 }, { x: 120, y: 110 })).assertFalse();
+      expect(store.viewport.x).assertEqual(0);
+    });
+
     it('auto_pan_reports_actual_movement_at_translate_extent', 0, () => {
       const store = makeStore();
       store.translateExtent = { minX: 0, minY: 0, maxX: 310, maxY: 200 };
@@ -133,7 +143,24 @@ export default function gestureControllersTest() {
       expect(store.userSelectionRect?.width).assertEqual(150);
       controller.cancelPan();
       expect(store.userSelectionRect).assertUndefined();
-      expect(store.getSelection().nodes.length).assertEqual(0);
+      expect(store.getSelection().nodes.length).assertEqual(1);
+      expect(store.getSelection().nodes[0].id).assertEqual('a');
+    });
+
+    it('canvas_selection_recomputes_during_auto_pan', 0, () => {
+      const store = makeStore();
+      store.setSelection(new Set<string>());
+      const scheduler = new TestFrameScheduler();
+      const controller = new CanvasGestureController(store, scheduler);
+
+      controller.startPan({ x: 0, y: 0 }, true);
+      controller.updatePan({ x: 0, y: 0 }, { x: 295, y: 195 });
+      const widthBeforePan = store.userSelectionRect?.width ?? 0;
+      scheduler.runFrames();
+
+      expect(store.viewport.x < 0).assertTrue();
+      expect((store.userSelectionRect?.width ?? 0) > widthBeforePan).assertTrue();
+      controller.endPan(SelectionMode.Partial);
     });
 
     it('canvas_controller_preserves_selection_when_drag_never_moves', 0, () => {
@@ -333,6 +360,15 @@ export default function gestureControllersTest() {
       expect(store.getSelection().nodes.length).assertEqual(2);
       expect(store.getNode('a')?.position.x).assertEqual(20);
       expect(store.getNode('b')?.position.x).assertEqual(190);
+    });
+
+    it('node_drag_respects_global_nodes_draggable_false', 0, () => {
+      const store = makeStore();
+      store.nodesDraggable = false;
+      const controller = new NodeDragController(store, new TestFrameScheduler());
+
+      expect(controller.start('a', { x: 50, y: 50 })).assertFalse();
+      expect(store.getNode('a')?.position.x).assertEqual(10);
     });
 
     it('connection_drag_auto_pan_keeps_pointer_in_flow_coordinates', 0, () => {

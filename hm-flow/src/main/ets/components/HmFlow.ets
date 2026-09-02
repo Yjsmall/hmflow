@@ -7,14 +7,14 @@ import {
   OnConnectStart, OnDelete, OnEdgeClick, OnEdgesChange, OnEdgesDelete, OnError,
   OnMove, OnMoveEnd, OnMoveStart, OnNodeClick, OnNodeDrag, OnNodesChange,
   OnNodesDelete, OnPaneClick, OnReconnect, OnReconnectEnd, OnReconnectStart,
-  NodeOrigin, OnSelectionChange, OnSelectionDrag, OnSelectionEnd,
+  OnSelectionChange, OnSelectionDrag, OnSelectionEnd,
   ConnectionMode, CoordinateExtent, OnSelectionStart, Position, Rect, SelectionMode, SnapGrid,
-  PanOnScrollMode, Viewport, infiniteExtent,
+  NodeOrigin, PanOnScrollMode, Viewport, infiniteExtent,
 } from 'hm-core';
 import { GraphView } from './GraphView';
 import { MiniMap } from './MiniMap';
 import { BackgroundVariant } from './Background';
-import { Controls } from './Controls';
+import { Controls, ControlsOrientation } from './Controls';
 import { FlowPanel, PanelPosition } from './Panel';
 import { ViewportPortal } from './ViewportPortal';
 import {
@@ -69,6 +69,7 @@ export struct HmFlow {
   @Param defaultEdgeOptions: DefaultEdgeOptions | undefined = undefined;
   @Param connectionMode: ConnectionMode = ConnectionMode.Strict;
   @Param connectionRadius: number = 20;
+  @Param reconnectRadius: number = 10;
   @Param elevateNodesOnSelect: boolean = true;
   @Param elevateEdgesOnSelect: boolean = false;
   @Param autoPanOnNodeDrag: boolean = true;
@@ -89,6 +90,10 @@ export struct HmFlow {
   @Param edgesReconnectable: boolean = true;
   @Param interactive: boolean = true;
   @Param keyboardAccessible: boolean = true;
+  @Param nodesDraggable: boolean = true;
+  @Param nodesConnectable: boolean = true;
+  @Param elementsSelectable: boolean = true;
+  @Param panOnDrag: boolean = true;
   @Param keyboardMoveStep: number = 5;
   @Param keyboardFastMoveMultiplier: number = 4;
   @Param deleteKeyCode: FlowKeyCode | undefined = defaultDeleteKeyCode();
@@ -102,6 +107,7 @@ export struct HmFlow {
   @Param panOnScrollSpeed: number = 0.5;
   @Param wheelZoomSpeed: number = 0.002;
   @Param zoomOnDoubleClick: boolean = true;
+  @Param zoomOnPinch: boolean = true;
   @Param showNodeResizer: boolean = false;
   @Param nodeResizeMinWidth: number = 40;
   @Param nodeResizeMinHeight: number = 24;
@@ -116,6 +122,11 @@ export struct HmFlow {
   @Param showBackground: boolean = true;
   @Param backgroundVariant: BackgroundVariant = BackgroundVariant.Dots;
   @Param backgroundGap: number = 24;
+  @Param backgroundGapX: number | undefined = undefined;
+  @Param backgroundGapY: number | undefined = undefined;
+  @Param backgroundOffsetX: number = 0;
+  @Param backgroundOffsetY: number = 0;
+  @Param backgroundFillColor: string = 'transparent';
   @Param backgroundPatternColor: string = '#d4d4d4';
   /** Show a touch-pannable overview map in the bottom-right corner. */
   @Param showMiniMap: boolean = false;
@@ -123,8 +134,11 @@ export struct HmFlow {
   @Param miniMapHeight: number = 120;
   @Param miniMapBottom: number = 12;
   @Param miniMapPannable: boolean = true;
+  @Param miniMapZoomable: boolean = false;
   @Param showControls: boolean = false;
   @Param controlsBottom: number = 12;
+  @Param controlsOrientation: ControlsOrientation = ControlsOrientation.Vertical;
+  @Param controlsFitViewOptions: FitViewOptions | undefined = undefined;
   /** Optional custom content rendered in flow coordinates. */
   @Param viewportPortal: WrappedBuilder<[]> | undefined = undefined;
   /** Optional custom content rendered in screen coordinates. */
@@ -192,6 +206,7 @@ export struct HmFlow {
     options.defaultEdgeOptions = this.defaultEdgeOptions;
     options.connectionMode = this.connectionMode;
     options.connectionRadius = this.connectionRadius;
+    options.reconnectRadius = this.reconnectRadius;
     options.elevateNodesOnSelect = this.elevateNodesOnSelect;
     options.elevateEdgesOnSelect = this.elevateEdgesOnSelect;
     options.autoPanOnNodeDrag = this.autoPanOnNodeDrag;
@@ -212,6 +227,10 @@ export struct HmFlow {
     options.interactive = this.interactive;
     options.keyboardAccessible = this.keyboardAccessible;
     options.keyboardInputActive = this.keyboardInputActive;
+    options.nodesDraggable = this.nodesDraggable;
+    options.nodesConnectable = this.nodesConnectable;
+    options.elementsSelectable = this.elementsSelectable;
+    options.panOnDrag = this.panOnDrag;
     return options;
   }
 
@@ -223,14 +242,15 @@ export struct HmFlow {
     'minZoom', 'maxZoom', 'fitViewOnInit', 'fitViewOptions',
     'defaultViewport', 'viewport', 'translateExtent', 'selectionMode',
     'snapToGrid', 'snapGrid', 'nodeExtent', 'nodeOrigin', 'defaultEdgeOptions',
-    'connectionMode', 'connectionRadius',
+    'connectionMode', 'connectionRadius', 'reconnectRadius',
     'elevateNodesOnSelect', 'elevateEdgesOnSelect',
     'autoPanOnNodeDrag', 'autoPanOnConnect',
     'autoPanOnSelection', 'autoPanSpeed', 'autoPanDistance', 'edgesReconnectable',
     'onlyRenderVisibleElements', 'connectOnClick', 'selectNodesOnDrag',
     'nodeDragThreshold', 'connectionDragThreshold', 'connectionLineType',
     'connectionLineStyle', 'isValidConnection',
-    'onBeforeDelete', 'interactive', 'keyboardAccessible', 'keyboardInputActive',
+    'onBeforeDelete', 'interactive', 'keyboardAccessible', 'nodesDraggable',
+    'keyboardInputActive', 'nodesConnectable', 'elementsSelectable', 'panOnDrag',
   )
   onStoreOptionsChange(): void {
     this.syncStoreOptions();
@@ -325,9 +345,15 @@ export struct HmFlow {
         panOnScrollSpeed: this.panOnScrollSpeed,
         wheelZoomSpeed: this.wheelZoomSpeed,
         zoomOnDoubleClick: this.zoomOnDoubleClick,
+        zoomOnPinch: this.zoomOnPinch,
         showBackground: this.showBackground,
         backgroundVariant: this.backgroundVariant,
         backgroundGap: this.backgroundGap,
+        backgroundGapX: this.backgroundGapX,
+        backgroundGapY: this.backgroundGapY,
+        backgroundOffsetX: this.backgroundOffsetX,
+        backgroundOffsetY: this.backgroundOffsetY,
+        backgroundFillColor: this.backgroundFillColor,
         backgroundPatternColor: this.backgroundPatternColor,
         showNodeResizer: this.showNodeResizer,
         nodeResizeMinWidth: this.nodeResizeMinWidth,
@@ -354,6 +380,7 @@ export struct HmFlow {
           miniMapWidth: this.miniMapWidth,
           miniMapHeight: this.miniMapHeight,
           pannable: this.miniMapPannable,
+          zoomable: this.miniMapZoomable,
         })
           .position({
             x: Math.max(this.store.width - this.miniMapWidth - 12, 0),
@@ -362,10 +389,19 @@ export struct HmFlow {
       }
 
       if (this.showControls) {
-        Controls({ store: this.store })
+        Controls({
+          store: this.store,
+          orientation: this.controlsOrientation,
+          fitViewOptions: this.controlsFitViewOptions,
+        })
           .position({
             x: 12,
-            y: Math.max(this.store.height - 182 - this.controlsBottom, 0),
+            y: Math.max(
+              this.store.height -
+                (this.controlsOrientation === ControlsOrientation.Horizontal ? 44 : 182) -
+                this.controlsBottom,
+              0,
+            ),
           })
       }
 

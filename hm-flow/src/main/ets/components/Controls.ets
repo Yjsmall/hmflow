@@ -1,4 +1,9 @@
-import { FlowStore } from 'hm-core';
+import { FitViewOptions, FlowStore } from 'hm-core';
+
+export enum ControlsOrientation {
+  Vertical = 'vertical',
+  Horizontal = 'horizontal',
+}
 
 @ComponentV2
 export struct ControlButton {
@@ -30,13 +35,18 @@ export struct Controls {
   @Param showZoom: boolean = true;
   @Param showFitView: boolean = true;
   @Param showInteractive: boolean = true;
+  @Param orientation: ControlsOrientation = ControlsOrientation.Vertical;
+  @Param fitViewOptions: FitViewOptions | undefined = undefined;
   @Event onZoomIn?: () => void;
   @Event onZoomOut?: () => void;
   @Event onFitView?: () => void;
   @Event onInteractiveChange?: (interactive: boolean) => void;
 
   build() {
-    Column() {
+    Flex({
+      direction: this.orientation === ControlsOrientation.Horizontal
+        ? FlexDirection.Row : FlexDirection.Column,
+    }) {
       if (this.showZoom) {
         ControlButton({
           label: '＋',
@@ -47,7 +57,11 @@ export struct Controls {
             this.onZoomIn?.();
           },
         })
-        Divider().color('#e3e3e6')
+        Divider()
+          .vertical(this.orientation === ControlsOrientation.Horizontal)
+          .width(this.orientation === ControlsOrientation.Horizontal ? 1 : 44)
+          .height(this.orientation === ControlsOrientation.Horizontal ? 44 : 1)
+          .color('#e3e3e6')
         ControlButton({
           label: '−',
           accessibilityLabel: '缩小',
@@ -60,20 +74,28 @@ export struct Controls {
       }
       if (this.showFitView) {
         if (this.showZoom) {
-          Divider().color('#e3e3e6')
+          Divider()
+            .vertical(this.orientation === ControlsOrientation.Horizontal)
+            .width(this.orientation === ControlsOrientation.Horizontal ? 1 : 44)
+            .height(this.orientation === ControlsOrientation.Horizontal ? 44 : 1)
+            .color('#e3e3e6')
         }
         ControlButton({
           label: '适',
           accessibilityLabel: '适应视图',
           action: () => {
-            this.store.fitView();
+            this.store.fitView(this.fitViewOptions);
             this.onFitView?.();
           },
         })
       }
       if (this.showInteractive) {
         if (this.showZoom || this.showFitView) {
-          Divider().color('#e3e3e6')
+          Divider()
+            .vertical(this.orientation === ControlsOrientation.Horizontal)
+            .width(this.orientation === ControlsOrientation.Horizontal ? 1 : 44)
+            .height(this.orientation === ControlsOrientation.Horizontal ? 44 : 1)
+            .color('#e3e3e6')
         }
         ControlButton({
           label: this.store.interactive ? '开' : '锁',
@@ -85,7 +107,8 @@ export struct Controls {
         })
       }
     }
-    .width(44)
+    .width(this.orientation === ControlsOrientation.Horizontal ? 'auto' : 44)
+    .height(this.orientation === ControlsOrientation.Horizontal ? 44 : 'auto')
     .border({ width: 1, color: '#d7d7dc' })
     .borderRadius(6)
     .clip(true)

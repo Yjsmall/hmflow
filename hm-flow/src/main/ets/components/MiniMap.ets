@@ -1,7 +1,7 @@
 import {
   flowRectToMiniMap, FlowStore, getBoundsOfRects, getInternalNodesBounds,
   getMiniMapTransform, getViewportRect, InternalNode, MiniMapTransform,
-  miniMapPointToFlow, Rect, XYPosition,
+  miniMapPointToFlow, Rect, Transform, XYPosition,
 } from 'hm-core';
 
 @ComponentV2
@@ -49,6 +49,7 @@ export struct MiniMap {
   @Param miniMapHeight: number = 120;
   @Param mapPadding: number = 8;
   @Param pannable: boolean = true;
+  @Param zoomable: boolean = false;
   @Param mapBackgroundColor: string = '#ffffff';
   @Param nodeColor: string = '#b8b8c0';
   @Param selectedNodeColor: string = '#1a73e8';
@@ -56,6 +57,7 @@ export struct MiniMap {
   @Param viewportStrokeColor: string = '#1a73e8';
 
   private gestureTransform: MiniMapTransform = { scale: 1, offsetX: 0, offsetY: 0 };
+  private pinchStartTransform: Transform = { x: 0, y: 0, zoom: 1 };
 
   @Computed
   get visibleNodes(): InternalNode[] {
@@ -125,6 +127,29 @@ export struct MiniMap {
     this.store.setCenter(flowPoint.x, flowPoint.y);
   }
 
+  private startPinch(): void {
+    if (!this.zoomable) {
+      return;
+    }
+    this.pinchStartTransform = this.store.viewport.transform;
+    this.store.beginViewportChange();
+  }
+
+  private updatePinch(event: GestureEvent): void {
+    if (!this.zoomable) {
+      return;
+    }
+    const flowPoint = miniMapPointToFlow({
+      x: event.pinchCenterX,
+      y: event.pinchCenterY,
+    }, this.mapTransform);
+    this.store.pinchTo(
+      event.scale,
+      this.store.flowToScreenPosition(flowPoint),
+      this.pinchStartTransform,
+    );
+  }
+
   build() {
     Stack() {
       ForEach(
@@ -158,19 +183,27 @@ export struct MiniMap {
     .hitTestBehavior(HitTestMode.Default)
     .gesture(
       GestureGroup(
-        GestureMode.Exclusive,
-        PanGesture({ fingers: 1, distance: 2 })
-          .onActionStart((event: GestureEvent) => {
-            this.gestureTransform = this.mapTransform;
-            this.centerAt(event, this.gestureTransform);
-          })
-          .onActionUpdate((event: GestureEvent) => {
-            this.centerAt(event, this.gestureTransform);
-          }),
-        TapGesture({ count: 1 })
-          .onAction((event: GestureEvent) => {
-            this.centerAt(event, this.mapTransform);
-          }),
+        GestureMode.Parallel,
+        GestureGroup(
+          GestureMode.Exclusive,
+          PanGesture({ fingers: 1, distance: 2 })
+            .onActionStart((event: GestureEvent) => {
+              this.gestureTransform = this.mapTransform;
+              this.centerAt(event, this.gestureTransform);
+            })
+            .onActionUpdate((event: GestureEvent) => {
+              this.centerAt(event, this.gestureTransform);
+            }),
+          TapGesture({ count: 1 })
+            .onAction((event: GestureEvent) => {
+              this.centerAt(event, this.mapTransform);
+            }),
+        ),
+        PinchGesture({ fingers: 2 })
+          .onActionStart(() => this.startPinch())
+          .onActionUpdate((event: GestureEvent) => this.updatePinch(event))
+          .onActionEnd(() => this.store.endViewportChange())
+          .onActionCancel(() => this.store.endViewportChange()),
       )
     )
   }

@@ -15,6 +15,7 @@ export class CanvasGestureController {
   private startTransform: Transform = { x: 0, y: 0, zoom: 1 };
   private panMode: CanvasPanMode = CanvasPanMode.None;
   private selectionMoved: boolean = false;
+  private selectionPointer: XYPosition = { x: 0, y: 0 };
   private pinchActive: boolean = false;
 
   constructor(
@@ -39,12 +40,18 @@ export class CanvasGestureController {
       return false;
     }
     this.cancelPan();
-    if (selectMode) {
+    if (selectMode && this.store.elementsSelectable) {
       this.panMode = CanvasPanMode.Selection;
       this.selectionMoved = false;
+      this.selectionPointer = { x: pointer.x, y: pointer.y };
       this.store.startSelection(pointer);
-      this.autoPan.start(pointer, this.store.autoPanOnSelection);
+      this.autoPan.start(pointer, this.store.autoPanOnSelection, () => {
+        this.store.updateSelection(this.selectionPointer);
+      });
     } else {
+      if (!this.store.panOnDrag) {
+        return false;
+      }
       this.panMode = CanvasPanMode.Viewport;
       this.startTransform = this.store.viewport.transform;
       this.store.beginViewportChange();
@@ -55,9 +62,9 @@ export class CanvasGestureController {
   updatePan(offset: XYPosition, pointer: XYPosition): boolean {
     if (this.panMode === CanvasPanMode.Selection) {
       if (!this.selectionMoved) {
-        this.store.clearSelection();
         this.selectionMoved = true;
       }
+      this.selectionPointer = { x: pointer.x, y: pointer.y };
       this.autoPan.updatePointer(pointer);
       this.store.updateSelection(pointer);
       return true;

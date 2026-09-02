@@ -12,6 +12,7 @@ export {
   DefaultNode, InputNode, OutputNode, GroupNode, LabelNodeData,
 } from './src/main/ets/components/DefaultNode';
 export { HandleComponent } from './src/main/ets/components/HandleComponent';
+export { NodeInteractionRegion } from './src/main/ets/components/NodeInteractionRegion';
 export {
   EdgeRenderer, EdgeItemRenderer,
 } from './src/main/ets/components/EdgeRenderer';
@@ -26,7 +27,9 @@ export {
 export {
   NodeToolbar, EdgeToolbar, ToolbarOverlay,
 } from './src/main/ets/components/Toolbars';
-export { Controls, ControlButton } from './src/main/ets/components/Controls';
+export {
+  Controls, ControlButton, ControlsOrientation,
+} from './src/main/ets/components/Controls';
 export { FlowPanel, PanelPosition } from './src/main/ets/components/Panel';
 export { ViewportPortal } from './src/main/ets/components/ViewportPortal';
 

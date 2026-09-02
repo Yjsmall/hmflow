@@ -60,6 +60,28 @@ export struct NodeWrapper {
     return this.node?.ariaLabel ?? `节点 ${this.node?.id ?? ''}`;
   }
 
+  private gestureWindowPoint(event: BaseGestureEvent): XYPosition | undefined {
+    if (event.fingerList.length === 0) {
+      return undefined;
+    }
+    return {
+      x: event.fingerList[0].globalX,
+      y: event.fingerList[0].globalY,
+    };
+  }
+
+  private allowsNodeDrag(event: BaseGestureEvent): boolean {
+    const point = this.gestureWindowPoint(event);
+    return this.node !== undefined && point !== undefined &&
+      this.store.nodeInteractionRegistry.allowsNodeDrag(this.node.id, point.x, point.y);
+  }
+
+  private blocksNodeTap(event: BaseGestureEvent): boolean {
+    const point = this.gestureWindowPoint(event);
+    return this.node !== undefined && point !== undefined &&
+      this.store.nodeInteractionRegistry.blocksNodeTap(this.node.id, point.x, point.y);
+  }
+
   private handleNodeKey(event: KeyEvent | undefined): void {
     if (event === undefined || event.type !== KeyType.Down ||
       this.node === undefined || !this.store.keyboardAccessible ||
@@ -118,8 +140,9 @@ export struct NodeWrapper {
       // threshold lets the ancestor canvas recognizer win first on device,
       // which turns a node drag into a viewport pan.
       PanGesture({ fingers: 1, distance: this.store.nodeDragThreshold })
+        .tag('hmflow-node-drag')
         .onActionStart((event: GestureEvent) => {
-          if (this.node === undefined) {
+          if (this.node === undefined || !this.allowsNodeDrag(event)) {
             return;
           }
           this.dragPointer = this.pointerInCanvas(event);
@@ -141,13 +164,23 @@ export struct NodeWrapper {
     )
     .parallelGesture(
       TapGesture({ count: 1 })
-        .onAction(() => {
-          if (this.node !== undefined) {
+        .tag('hmflow-node-tap')
+        .onAction((event: GestureEvent) => {
+          if (this.node !== undefined && !this.blocksNodeTap(event)) {
             if (this.store.interactive) {
               this.store.clickNode(this.node.id);
             }
           }
         })
     )
+    .onGestureJudgeBegin((gestureInfo: GestureInfo, event: BaseGestureEvent) => {
+      if (gestureInfo.tag === 'hmflow-node-drag' && !this.allowsNodeDrag(event)) {
+        return GestureJudgeResult.REJECT;
+      }
+      if (gestureInfo.tag === 'hmflow-node-tap' && this.blocksNodeTap(event)) {
+        return GestureJudgeResult.REJECT;
+      }
+      return GestureJudgeResult.CONTINUE;
+    })
   }
 }

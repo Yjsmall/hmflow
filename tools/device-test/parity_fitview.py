@@ -1,20 +1,18 @@
 #!/usr/bin/env python3
-"""Parity: after panning the canvas away, fitView brings every node back.
+"""Parity: fitView remains correct after node-drag auto-pan.
 
 React Flow reference: fitView computes getViewportForBounds over all node
 bounds (respecting min/maxZoom) and applies it — every node ends up visible.
 
-Note: this scenario pans the CANVAS (drag on empty pane) instead of dragging
-a node off-screen. Dragging a node against the screen edge engages autoPan,
-whose interaction with fitView re-render is a known open issue (TODO.md
-§6.6) — that combination is intentionally out of scope here.
+The node is deliberately dragged against the screen edge so autoPan and the
+subsequent fitView render-state synchronization are both exercised.
 """
 from __future__ import annotations
 
 import time
 
 import hmflow_device as dev
-from parity_helpers import capture, drag_xy, expect, find_bounds, fresh_start, screen_bounds, tap_text_prefix
+from parity_helpers import capture, center, drag_xy, expect, find_bounds, fresh_start, screen_bounds, tap_text_prefix
 
 LABELS = ["Input", "Router", "Scheduler", "Worker", "Output", "Nested A"]
 
@@ -33,11 +31,18 @@ def main() -> None:
     dev.require_device()
     fresh_start()
 
-    # pan the canvas twice so part of the content leaves the viewport
-    drag_xy(2000, 300, 1200, 900, velocity=300)
-    time.sleep(0.8)
-    drag_xy(2000, 300, 1200, 900, velocity=300)
-    time.sleep(0.8)
+    output_before, _ = find_bounds("Output")
+    frame = screen_bounds()
+    start_x, start_y = center(output_before)
+    end_x = frame[2] - 36
+    end_y = min(frame[3] - 160, start_y + 420)
+    drag_xy(start_x, start_y, end_x, end_y, velocity=220)
+    time.sleep(1.0)
+    output_after, _ = find_bounds("Output")
+    expect(
+        center(output_after)[0] > start_x + 80,
+        f"edge drag did not move Output far enough: {output_before} -> {output_after}",
+    )
     capture(name="parity-fitview-before")
 
     tap_text_prefix("适")
@@ -52,7 +57,7 @@ def main() -> None:
     expect(not offscreen, f"fitView left nodes outside the viewport: {offscreen!r}")
 
     capture(name="parity-fitview-after")
-    print("PASS fit-view: all demo nodes are back inside the viewport")
+    print("PASS auto-pan + fit-view: dragged node and all demo nodes are visible")
 
 
 if __name__ == "__main__":

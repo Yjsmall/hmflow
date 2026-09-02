@@ -20,6 +20,11 @@ export struct Background {
   @Param store: FlowStore = new FlowStore();
   @Param variant: BackgroundVariant = BackgroundVariant.Dots;
   @Param gap: number = 24;
+  @Param gapX: number | undefined = undefined;
+  @Param gapY: number | undefined = undefined;
+  @Param offsetX: number = 0;
+  @Param offsetY: number = 0;
+  @Param backgroundFillColor: string = 'transparent';
   @Param dotRadius: number = 1.5;
   @Param dotColor: string = '#d4d4d4';
   @Param lineWidth: number = 1;
@@ -46,7 +51,10 @@ export struct Background {
     this.redraw();
   }
 
-  @Monitor('variant', 'gap', 'dotRadius', 'dotColor', 'lineWidth', 'crossSize')
+  @Monitor(
+    'variant', 'gap', 'gapX', 'gapY', 'offsetX', 'offsetY',
+    'dotRadius', 'dotColor', 'lineWidth', 'crossSize', 'backgroundFillColor',
+  )
   onPatternChange(): void {
     this.redraw();
   }
@@ -62,15 +70,18 @@ export struct Background {
     const zoom = this.store.renderTransform.zoom;
     const tx = this.store.renderTransform.x;
     const ty = this.store.renderTransform.y;
-    const gapScaled = this.gap * zoom;
-    if (gapScaled < 4) {
+    const gapScaledX = (this.gapX ?? this.gap) * zoom;
+    const gapScaledY = (this.gapY ?? this.gap) * zoom;
+    if (gapScaledX < 4 || gapScaledY < 4) {
       // dots would merge into noise at this zoom; skip drawing
       ctx.clearRect(0, 0, w * this.density, h * this.density);
       return;
     }
 
-    const startX = ((tx % gapScaled) + gapScaled) % gapScaled;
-    const startY = ((ty % gapScaled) + gapScaled) % gapScaled;
+    const translatedX = tx + this.offsetX * zoom;
+    const translatedY = ty + this.offsetY * zoom;
+    const startX = ((translatedX % gapScaledX) + gapScaledX) % gapScaledX;
+    const startY = ((translatedY % gapScaledY) + gapScaledY) % gapScaledY;
     ctx.clearRect(0, 0, w * this.density, h * this.density);
     // draw in vp coordinates under a density transform
     ctx.setTransform(this.density, 0, 0, this.density, 0, 0);
@@ -81,11 +92,11 @@ export struct Background {
     switch (this.variant) {
       case BackgroundVariant.Lines:
         ctx.beginPath();
-        for (let x = startX; x < w; x += gapScaled) {
+        for (let x = startX; x < w; x += gapScaledX) {
           ctx.moveTo(x, 0);
           ctx.lineTo(x, h);
         }
-        for (let y = startY; y < h; y += gapScaled) {
+        for (let y = startY; y < h; y += gapScaledY) {
           ctx.moveTo(0, y);
           ctx.lineTo(w, y);
         }
@@ -94,8 +105,8 @@ export struct Background {
       case BackgroundVariant.Cross: {
         const halfSize = Math.max(this.crossSize * zoom / 2, 1);
         ctx.beginPath();
-        for (let x = startX; x < w; x += gapScaled) {
-          for (let y = startY; y < h; y += gapScaled) {
+        for (let x = startX; x < w; x += gapScaledX) {
+          for (let y = startY; y < h; y += gapScaledY) {
             ctx.moveTo(x - halfSize, y);
             ctx.lineTo(x + halfSize, y);
             ctx.moveTo(x, y - halfSize);
@@ -107,8 +118,8 @@ export struct Background {
       }
       default: {
         const radius = Math.max(this.dotRadius * zoom, 0.5);
-        for (let x = startX; x < w; x += gapScaled) {
-          for (let y = startY; y < h; y += gapScaled) {
+        for (let x = startX; x < w; x += gapScaledX) {
+          for (let y = startY; y < h; y += gapScaledY) {
             ctx.beginPath();
             ctx.arc(x, y, radius, 0, Math.PI * 2);
             ctx.fill();
@@ -124,6 +135,7 @@ export struct Background {
     Canvas(this.ctx)
       .width('100%')
       .height('100%')
+      .backgroundColor(this.backgroundFillColor)
       .hitTestBehavior(HitTestMode.None)
       .onReady(() => {
         this.redraw();

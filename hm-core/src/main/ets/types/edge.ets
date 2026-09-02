@@ -87,7 +87,7 @@ export interface DefaultEdgeOptions {
   hidden?: boolean;
   deletable?: boolean;
   selectable?: boolean;
-  reconnectable?: boolean;
+  reconnectable?: boolean | HandleType;
   label?: string;
   labelStyle?: EdgeLabelStyle;
   style?: EdgeStyle;
@@ -132,7 +132,7 @@ export interface FlowEdge<T extends FlowEdgeData> {
   deletable?: boolean;
   selectable?: boolean;
   /** Whether source/target endpoints can be dragged to a different handle. */
-  reconnectable?: boolean;
+  reconnectable?: boolean | HandleType;
   /** Text rendered at the path's computed label position. */
   label?: string;
   labelStyle?: EdgeLabelStyle;
@@ -165,6 +165,8 @@ export class EdgePathItem {
   animated: boolean;
   selectable: boolean;
   reconnectable: boolean;
+  sourceReconnectable: boolean;
+  targetReconnectable: boolean;
   interactionWidth: number;
   type?: string;
   source: string;
@@ -198,7 +200,9 @@ export class EdgePathItem {
     label?: string, markerStart?: EdgeMarker, markerEnd?: EdgeMarker,
     style?: EdgeStyle, labelStyle?: EdgeLabelStyle, zIndex: number = 0,
     ariaLabel?: string, focusable: boolean = true, data?: FlowEdgeData,
-    renderRevision: number = 0) {
+    renderRevision: number = 0,
+    sourceReconnectable: boolean = reconnectable,
+    targetReconnectable: boolean = reconnectable) {
     this.id = id;
     this.d = d;
     this.labelX = labelX;
@@ -208,6 +212,8 @@ export class EdgePathItem {
     this.animated = animated;
     this.selectable = selectable;
     this.reconnectable = reconnectable;
+    this.sourceReconnectable = sourceReconnectable;
+    this.targetReconnectable = targetReconnectable;
     this.interactionWidth = interactionWidth;
     this.type = type;
     this.source = source;

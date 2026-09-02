@@ -38,6 +38,11 @@ export default function flowControllerTest() {
       expect(store.autoPanOnConnect).assertTrue();
       expect(store.nodeDragThreshold).assertEqual(1);
       expect(store.nodeOrigin.x).assertEqual(0);
+      expect(store.reconnectRadius).assertEqual(10);
+      expect(store.nodesDraggable).assertTrue();
+      expect(store.nodesConnectable).assertTrue();
+      expect(store.elementsSelectable).assertTrue();
+      expect(store.panOnDrag).assertTrue();
     });
 
     it('applies_all_mutable_store_options', 0, () => {
@@ -53,6 +58,12 @@ export default function flowControllerTest() {
       options.nodeExtent = { minX: 0, minY: 0, maxX: 400, maxY: 250 };
       options.connectionMode = ConnectionMode.Loose;
       options.connectionRadius = 32;
+      options.reconnectRadius = 16;
+      options.defaultEdgeOptions = {
+        type: 'straight', interactionWidth: 28, animated: true,
+        markerEnd: MarkerType.ArrowClosed,
+      };
+      options.nodeOrigin = { x: 0.5, y: 0.5 };
       options.elevateNodesOnSelect = false;
       options.elevateEdgesOnSelect = true;
       options.autoPanOnNodeDrag = false;
@@ -70,13 +81,12 @@ export default function flowControllerTest() {
       options.interactive = false;
       options.keyboardAccessible = false;
       options.keyboardInputActive = true;
+      options.nodesDraggable = false;
+      options.nodesConnectable = false;
+      options.elementsSelectable = false;
+      options.panOnDrag = false;
       options.translateExtent = { minX: 0, minY: 0, maxX: 500, maxY: 300 };
       options.defaultViewport = { x: -20, y: -30, zoom: 1.5 };
-      options.nodeOrigin = { x: 0.5, y: 0.5 };
-      options.defaultEdgeOptions = {
-        animated: true,
-        markerEnd: MarkerType.ArrowClosed,
-      };
       controller.syncOptions(options);
 
       expect(store.minZoom).assertEqual(0.2);
@@ -101,6 +111,13 @@ export default function flowControllerTest() {
       expect(store.interactive).assertFalse();
       expect(store.keyboardAccessible).assertFalse();
       expect(store.keyboardInputActive).assertTrue();
+      expect(store.reconnectRadius).assertEqual(16);
+      expect(store.defaultEdgeOptions?.type).assertEqual('straight');
+      expect(store.nodeOrigin.x).assertEqual(0.5);
+      expect(store.nodesDraggable).assertFalse();
+      expect(store.nodesConnectable).assertFalse();
+      expect(store.elementsSelectable).assertFalse();
+      expect(store.panOnDrag).assertFalse();
       expect(store.translateExtent.maxX).assertEqual(500);
       expect(store.nodeOrigin.x).assertEqual(0.5);
       expect(store.defaultEdgeOptions?.animated).assertTrue();

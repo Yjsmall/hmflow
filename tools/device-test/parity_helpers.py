@@ -62,6 +62,10 @@ def tap_xy(x: int, y: int) -> None:
     dev.hdc("shell", "uitest", "uiInput", "click", str(x), str(y))
 
 
+def double_tap_xy(x: int, y: int) -> None:
+    dev.hdc("shell", "uitest", "uiInput", "doubleClick", str(x), str(y), "120")
+
+
 def drag_xy(x1: int, y1: int, x2: int, y2: int, velocity: int = 600) -> None:
     dev.hdc(
         "shell", "uitest", "uiInput", "drag",

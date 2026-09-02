@@ -155,10 +155,12 @@ export enum SelectionMode {
 }
 
 export interface SelectionRect {
+  /** Current rectangle in screen coordinates. */
   x: number;
   y: number;
   width: number;
   height: number;
+  /** Gesture start in flow coordinates so auto-pan can move its screen projection. */
   startX: number;
   startY: number;
 }

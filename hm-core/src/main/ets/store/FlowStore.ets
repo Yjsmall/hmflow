@@ -71,6 +71,9 @@ import {
   applyEdgeChanges, copyEdge, copyNode, updateConnectionLookup,
 } from '../utils/store';
 import { HandleRegistry } from './HandleRegistry';
+import {
+  NodeInteractionBounds, NodeInteractionRegistry,
+} from './NodeInteractionRegistry';
 
 /** Viewport transform as an observable class (interface fields cannot be @Trace). */
 @ObservedV2
@@ -117,6 +120,22 @@ export class ConnectionState {
     this.reconnectEndpoint = undefined;
     this.fromIsValidConnection = undefined;
   }
+}
+
+class EdgePathCacheEntry {
+  key: string;
+  path: EdgePathResult;
+
+  constructor(key: string, path: EdgePathResult) {
+    this.key = key;
+    this.path = path;
+  }
+}
+
+export interface FlowPerformanceStats {
+  edgePathCacheHits: number;
+  edgePathCacheMisses: number;
+  nodeSorts: number;
 }
 
 @ObservedV2
@@ -175,6 +194,10 @@ export class FlowStore {
   @Trace keyboardAccessible: boolean = true;
   @Trace keyboardInputActive: boolean = false;
   @Trace multiSelectionActive: boolean = false;
+  @Trace nodesDraggable: boolean = true;
+  @Trace nodesConnectable: boolean = true;
+  @Trace elementsSelectable: boolean = true;
+  @Trace panOnDrag: boolean = true;
   connectionMode: ConnectionMode = ConnectionMode.Strict;
   /** Allow tap-source then tap-target connection creation. */
   connectOnClick: boolean = true;
@@ -185,13 +208,24 @@ export class FlowStore {
   connectionLineStyle: EdgeStyle | undefined = undefined;
   /** Hit radius for connection targets in flow units; React Flow default is 20. */
   connectionRadius: number = 20;
+  reconnectRadius: number = 10;
   /** Run fitView once the canvas has been measured for the first time. */
   fitViewOnInit: boolean = false;
   fitViewOptions: FitViewOptions | undefined = undefined;
   private fitViewDone: boolean = false;
   private viewportChangeInProgress: boolean = false;
+  private nodeOrderRevision: number = 0;
+  private sortedNodeOrderRevision: number = -1;
+  private sortedNodeCache: InternalNode[] = [];
+  private edgePathCache: Map<string, EdgePathCacheEntry> =
+    new Map<string, EdgePathCacheEntry>();
+  private edgeRenderRevisions: Map<string, number> = new Map<string, number>();
+  private edgePathCacheHits: number = 0;
+  private edgePathCacheMisses: number = 0;
+  private nodeSorts: number = 0;
 
   readonly handleRegistry: HandleRegistry = new HandleRegistry();
+  readonly nodeInteractionRegistry: NodeInteractionRegistry = new NodeInteractionRegistry();
 
   // ---- host callbacks (assigned by the HmFlow component) ----
   onNodesChange?: OnNodesChange;
@@ -254,11 +288,13 @@ export class FlowStore {
     this.nodeLookup.forEach((_node: InternalNode, id: string) => {
       if (!nextLookup.has(id)) {
         this.handleRegistry.removeAllOfNode(id);
+        this.nodeInteractionRegistry.removeAllOfNode(id);
       }
     });
 
     this.nodeLookup = nextLookup;
     this.nodeList = nextList;
+    this.nodeOrderRevision++;
     updateAbsolutePositions(this.nodeLookup, this.nodeExtent, this.nodeOrigin);
     this.updateNodeHierarchyZ();
     this.lookupVersion++;
@@ -300,11 +336,19 @@ export class FlowStore {
 
   /** Keeps every descendant above its parent, including elevated parents. */
   private updateNodeHierarchyZ(): void {
+    let orderChanged = false;
     const resolved = new Set<string>();
     const resolving = new Set<string>();
     this.nodeLookup.forEach((node: InternalNode) => {
+      const previousZ = node.z;
       this.resolveNodeZ(node, resolved, resolving);
+      if (node.z !== previousZ) {
+        orderChanged = true;
+      }
     });
+    if (orderChanged) {
+      this.nodeOrderRevision++;
+    }
   }
 
   setElevateNodesOnSelect(enabled: boolean): void {
@@ -316,9 +360,77 @@ export class FlowStore {
   }
 
   setEdges(edges: FlowEdge<FlowEdgeData>[]): void {
-    this.edges = edges;
+    const resolvedEdges = edges.map((edge: FlowEdge<FlowEdgeData>) =>
+      this.applyDefaultEdgeOptions(edge));
+    const nextRenderRevisions = new Map<string, number>();
+    const activeIds = new Set<string>();
+    resolvedEdges.forEach((edge: FlowEdge<FlowEdgeData>) => {
+      activeIds.add(edge.id);
+      const previousEdge = this.edgeLookup.get(edge.id);
+      const previousRevision = this.edgeRenderRevisions.get(edge.id) ?? 0;
+      nextRenderRevisions.set(
+        edge.id,
+        previousEdge === edge ? previousRevision : previousRevision + 1,
+      );
+    });
+    const stalePathIds: string[] = [];
+    this.edgePathCache.forEach((_entry: EdgePathCacheEntry, id: string) => {
+      if (!activeIds.has(id)) {
+        stalePathIds.push(id);
+      }
+    });
+    stalePathIds.forEach((id: string) => this.edgePathCache.delete(id));
+    this.edgeRenderRevisions = nextRenderRevisions;
+    this.edges = resolvedEdges;
     this.edgeRevision++;
-    updateConnectionLookup(this.connectionLookup, this.edgeLookup, edges);
+    updateConnectionLookup(this.connectionLookup, this.edgeLookup, resolvedEdges);
+  }
+
+  private applyDefaultEdgeOptions(edge: FlowEdge<FlowEdgeData>): FlowEdge<FlowEdgeData> {
+    const defaults = this.defaultEdgeOptions;
+    if (defaults === undefined) {
+      return edge;
+    }
+    const needsDefaults =
+      (edge.type === undefined && defaults.type !== undefined) ||
+      (edge.animated === undefined && defaults.animated !== undefined) ||
+      (edge.hidden === undefined && defaults.hidden !== undefined) ||
+      (edge.deletable === undefined && defaults.deletable !== undefined) ||
+      (edge.selectable === undefined && defaults.selectable !== undefined) ||
+      (edge.reconnectable === undefined && defaults.reconnectable !== undefined) ||
+      (edge.label === undefined && defaults.label !== undefined) ||
+      (edge.labelStyle === undefined && defaults.labelStyle !== undefined) ||
+      (edge.style === undefined && defaults.style !== undefined) ||
+      (edge.pathOptions === undefined && defaults.pathOptions !== undefined) ||
+      (edge.data === undefined && defaults.data !== undefined) ||
+      (edge.markerStart === undefined && defaults.markerStart !== undefined) ||
+      (edge.markerEnd === undefined && defaults.markerEnd !== undefined) ||
+      (edge.zIndex === undefined && defaults.zIndex !== undefined) ||
+      (edge.interactionWidth === undefined && defaults.interactionWidth !== undefined) ||
+      (edge.ariaLabel === undefined && defaults.ariaLabel !== undefined) ||
+      (edge.focusable === undefined && defaults.focusable !== undefined);
+    if (!needsDefaults) {
+      return edge;
+    }
+    const resolved = copyEdge(edge);
+    resolved.type = edge.type ?? defaults.type;
+    resolved.animated = edge.animated ?? defaults.animated;
+    resolved.hidden = edge.hidden ?? defaults.hidden;
+    resolved.deletable = edge.deletable ?? defaults.deletable;
+    resolved.selectable = edge.selectable ?? defaults.selectable;
+    resolved.reconnectable = edge.reconnectable ?? defaults.reconnectable;
+    resolved.label = edge.label ?? defaults.label;
+    resolved.labelStyle = edge.labelStyle ?? defaults.labelStyle;
+    resolved.style = edge.style ?? defaults.style;
+    resolved.pathOptions = edge.pathOptions ?? defaults.pathOptions;
+    resolved.data = edge.data ?? defaults.data;
+    resolved.markerStart = edge.markerStart ?? defaults.markerStart;
+    resolved.markerEnd = edge.markerEnd ?? defaults.markerEnd;
+    resolved.zIndex = edge.zIndex ?? defaults.zIndex;
+    resolved.interactionWidth = edge.interactionWidth ?? defaults.interactionWidth;
+    resolved.ariaLabel = edge.ariaLabel ?? defaults.ariaLabel;
+    resolved.focusable = edge.focusable ?? defaults.focusable;
+    return resolved;
   }
 
   setNodeOrigin(origin: NodeOrigin): void {
@@ -812,6 +924,14 @@ export class FlowStore {
     this.lookupVersion++;
   }
 
+  registerNodeInteraction(bounds: NodeInteractionBounds): void {
+    this.nodeInteractionRegistry.upsert(bounds);
+  }
+
+  unregisterNodeInteraction(nodeId: string, regionId: string): void {
+    this.nodeInteractionRegistry.remove(nodeId, regionId);
+  }
+
   // ================= viewport =================
 
   beginViewportChange(): void {
@@ -1010,49 +1130,66 @@ export class FlowStore {
 
   /** Starts a box selection at a screen-space point (vp). */
   startSelection(start: XYPosition): void {
+    if (!this.elementsSelectable || !this.interactive) {
+      return;
+    }
+    const flowStart = this.screenToFlowPosition(start);
     this.userSelectionRect = {
       x: start.x,
       y: start.y,
       width: 0,
       height: 0,
-      startX: start.x,
-      startY: start.y,
+      startX: flowStart.x,
+      startY: flowStart.y,
     };
     this.onSelectionStart?.();
   }
 
-  /** Updates the box selection while the pointer moves (screen coords, vp). */
-  updateSelection(current: XYPosition): void {
+  /** Updates and commits the box selection while the pointer moves. */
+  updateSelection(current: XYPosition, partially?: boolean): void {
     const rect = this.userSelectionRect;
     if (rect === undefined) {
       return;
     }
+    const screenStart = this.flowToScreenPosition({ x: rect.startX, y: rect.startY });
     this.userSelectionRect = {
-      x: Math.min(rect.startX, current.x),
-      y: Math.min(rect.startY, current.y),
-      width: Math.abs(current.x - rect.startX),
-      height: Math.abs(current.y - rect.startY),
+      x: Math.min(screenStart.x, current.x),
+      y: Math.min(screenStart.y, current.y),
+      width: Math.abs(current.x - screenStart.x),
+      height: Math.abs(current.y - screenStart.y),
       startX: rect.startX,
       startY: rect.startY,
     };
+    const currentRect = this.userSelectionRect;
+    const selectedNodeIds = new Set<string>();
+    if (currentRect.width > 2 && currentRect.height > 2) {
+      const screenRect: Rect = {
+        x: currentRect.x,
+        y: currentRect.y,
+        width: currentRect.width,
+        height: currentRect.height,
+      };
+      const allowPartial = partially ?? this.selectionMode === SelectionMode.Partial;
+      getNodesInside(
+        this.nodeLookup, screenRect, this.viewport.transform, allowPartial, true, false,
+      ).forEach((node: InternalNode) => selectedNodeIds.add(node.id));
+    }
+
+    const selectedEdgeIds = new Set<string>();
+    this.edges.forEach((edge: FlowEdge<FlowEdgeData>) => {
+      if (edge.selectable !== false &&
+        (selectedNodeIds.has(edge.source) || selectedNodeIds.has(edge.target))) {
+        selectedEdgeIds.add(edge.id);
+      }
+    });
+    this.setElementSelection(selectedNodeIds, selectedEdgeIds);
   }
 
   /**
-   * Finishes the box selection: selects every node inside the rect
-   * (screen coords) and clears the rect. `partially` = overlap counts.
+   * Finishes the box selection. Selection was already committed on each move;
+   * `partially` is retained for source compatibility.
    */
-  endSelection(partially?: boolean): void {
-    const rect = this.userSelectionRect;
-    if (rect !== undefined && rect.width > 2 && rect.height > 2) {
-      const screenRect: Rect = { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
-      const allowPartial = partially ?? this.selectionMode === SelectionMode.Partial;
-      const inside = getNodesInside(
-        this.nodeLookup, screenRect, this.viewport.transform, allowPartial, true, false,
-      );
-      const ids = new Set<string>();
-      inside.forEach((node: InternalNode) => ids.add(node.id));
-      this.setSelection(ids);
-    }
+  endSelection(_partially?: boolean): void {
     this.userSelectionRect = undefined;
     this.onSelectionEnd?.(this.getSelection());
   }
@@ -1063,10 +1200,22 @@ export class FlowStore {
 
   /** Sets the selection to exactly `ids`, emitting select changes. */
   setSelection(ids: Set<string>): void {
-    const changes: NodeChange<FlowNodeData>[] = [];
+    this.applyElementSelection(ids, undefined);
+  }
+
+  /** Atomically selects nodes and edges, emitting one selection-change event. */
+  private setElementSelection(nodeIds: Set<string>, edgeIds: Set<string>): void {
+    this.applyElementSelection(nodeIds, edgeIds);
+  }
+
+  private applyElementSelection(
+    nodeIds: Set<string>,
+    edgeIds: Set<string> | undefined,
+  ): void {
+    const nodeChanges: NodeChange<FlowNodeData>[] = [];
 
     this.nodeLookup.forEach((node: InternalNode) => {
-      const shouldBeSelected = ids.has(node.id);
+      const shouldBeSelected = nodeIds.has(node.id);
       if (node.selected !== shouldBeSelected) {
         node.selected = shouldBeSelected;
         const change: NodeSelectionChange = {
@@ -1074,21 +1223,43 @@ export class FlowStore {
           type: NodeChangeType.Select,
           selected: shouldBeSelected,
         };
-        changes.push(change);
+        nodeChanges.push(change);
       }
     });
 
-    if (changes.length > 0) {
-      this.updateNodeHierarchyZ();
-      this.onNodesChange?.(changes);
-      this.emitSelectionChange();
+    const edgeChanges: EdgeChange<FlowEdgeData>[] = [];
+    if (edgeIds !== undefined) {
+      this.edges.forEach((edge: FlowEdge<FlowEdgeData>) => {
+        const shouldBeSelected = edgeIds.has(edge.id);
+        if ((edge.selected ?? false) !== shouldBeSelected) {
+          const change: EdgeSelectionChange = {
+            id: edge.id,
+            type: EdgeChangeType.Select,
+            selected: shouldBeSelected,
+          };
+          edgeChanges.push(change);
+        }
+      });
     }
+
+    if (nodeChanges.length === 0 && edgeChanges.length === 0) {
+      return;
+    }
+    if (nodeChanges.length > 0) {
+      this.updateNodeHierarchyZ();
+      this.onNodesChange?.(nodeChanges);
+    }
+    if (edgeChanges.length > 0) {
+      this.setEdges(applyEdgeChanges(edgeChanges, this.edges));
+      this.onEdgesChange?.(edgeChanges);
+    }
+    this.emitSelectionChange();
   }
 
   /** Toggles one node's selection (tap to select/deselect). */
   toggleNodeSelected(nodeId: string): void {
     const node = this.nodeLookup.get(nodeId);
-    if (node === undefined || !node.selectable || !this.interactive) {
+    if (node === undefined || !node.selectable || !this.elementsSelectable || !this.interactive) {
       return;
     }
     const change: NodeSelectionChange = {
@@ -1103,7 +1274,8 @@ export class FlowStore {
   toggleEdgeSelected(edgeId: string): void {
     const edge = this.edgeLookup.get(edgeId);
     if (edge === undefined ||
-      this.resolveEdgeOptions(edge).selectable === false || !this.interactive) {
+      this.resolveEdgeOptions(edge).selectable === false ||
+      !this.elementsSelectable || !this.interactive) {
       return;
     }
     const change: EdgeSelectionChange = {
@@ -1230,7 +1402,7 @@ export class FlowStore {
     if (node === undefined || !this.interactive) {
       return false;
     }
-    if (node.selectable) {
+    if (node.selectable && this.elementsSelectable) {
       this.selectNode(nodeId);
     }
     this.onNodeClick?.(this.nodeSnapshot(node));
@@ -1242,7 +1414,7 @@ export class FlowStore {
     if (edge === undefined || !this.interactive) {
       return false;
     }
-    if (this.resolveEdgeOptions(edge).selectable !== false) {
+    if (this.resolveEdgeOptions(edge).selectable !== false && this.elementsSelectable) {
       this.selectEdge(edgeId);
     }
     const current = this.edgeLookup.get(edgeId);
@@ -1623,6 +1795,30 @@ export class FlowStore {
 
   // ================= derived state =================
 
+  getPerformanceStats(): FlowPerformanceStats {
+    return {
+      edgePathCacheHits: this.edgePathCacheHits,
+      edgePathCacheMisses: this.edgePathCacheMisses,
+      nodeSorts: this.nodeSorts,
+    };
+  }
+
+  resetPerformanceStats(): void {
+    this.edgePathCacheHits = 0;
+    this.edgePathCacheMisses = 0;
+    this.nodeSorts = 0;
+  }
+
+  private sortedNodesByZ(): InternalNode[] {
+    if (this.sortedNodeOrderRevision !== this.nodeOrderRevision) {
+      this.sortedNodeCache = this.nodeList.slice()
+        .sort((a: InternalNode, b: InternalNode) => a.z - b.z);
+      this.sortedNodeOrderRevision = this.nodeOrderRevision;
+      this.nodeSorts++;
+    }
+    return this.sortedNodeCache;
+  }
+
   /**
    * Nodes inside the current viewport (for ForEach rendering).
    * Depends on lookupVersion (lookup swaps), transform and each node's
@@ -1641,17 +1837,34 @@ export class FlowStore {
       // can report their measured size (same as the source's forceInitialRender).
       // Keeping all nodes mounted is also React Flow's default behavior.
       const all: InternalNode[] = [];
-      this.nodeLookup.forEach((node: InternalNode) => {
+      this.sortedNodesByZ().forEach((node: InternalNode) => {
         if (!node.hidden) {
           all.push(node);
         }
       });
-      return all.sort((a: InternalNode, b: InternalNode) => a.z - b.z);
+      return all;
     }
 
-    const screenRect: Rect = { x: 0, y: 0, width: this.width, height: this.height };
-    const visible = getNodesInside(this.nodeLookup, screenRect, this.renderTransform, true);
-    return visible.sort((a: InternalNode, b: InternalNode) => a.z - b.z);
+    const transform = this.renderTransform;
+    const paneX = -transform.x / transform.zoom;
+    const paneY = -transform.y / transform.zoom;
+    const paneWidth = this.width / transform.zoom;
+    const paneHeight = this.height / transform.zoom;
+    const visible: InternalNode[] = [];
+    this.sortedNodesByZ().forEach((node: InternalNode) => {
+      if (node.hidden) {
+        return;
+      }
+      const overlap = getRectsOverlappingArea(
+        paneX, paneY, paneWidth, paneHeight,
+        node.positionAbsolute.x, node.positionAbsolute.y,
+        node.dimensionWidth, node.dimensionHeight,
+      );
+      if (node.handleBounds === undefined || overlap > 0 || node.dragging) {
+        visible.push(node);
+      }
+    });
+    return visible;
   }
 
   /**
@@ -1661,7 +1874,8 @@ export class FlowStore {
   @Computed
   get edgePaths(): EdgePathItem[] {
     const version = this.lookupVersion;
-    if (version < 0) {
+    const edgeVersion = this.edgeRevision;
+    if (version < 0 || edgeVersion < 0) {
       return [];
     }
 
@@ -1692,7 +1906,7 @@ export class FlowStore {
         return;
       }
 
-      const path = this.computeEdgePath(resolvedEdge, position.sourceX, position.sourceY,
+      const path = this.computeEdgePathCached(resolvedEdge, position.sourceX, position.sourceY,
         position.targetX, position.targetY, position.sourcePosition, position.targetPosition);
 
       items.push(new EdgePathItem(
@@ -1716,11 +1930,42 @@ export class FlowStore {
         resolvedEdge.ariaLabel,
         resolvedEdge.focusable ?? true,
         resolvedEdge.data,
-        this.edgeRevision,
+        this.edgeRenderRevisions.get(edge.id) ?? 0,
+        this.edgesReconnectable && resolvedEdge.reconnectable !== false &&
+          resolvedEdge.reconnectable !== HandleType.Target,
+        this.edgesReconnectable && resolvedEdge.reconnectable !== false &&
+          resolvedEdge.reconnectable !== HandleType.Source,
       ));
     });
 
-    return items.sort((a: EdgePathItem, b: EdgePathItem) => a.zIndex - b.zIndex);
+    for (let index = 1; index < items.length; index++) {
+      if (items[index - 1].zIndex > items[index].zIndex) {
+        return items.sort((a: EdgePathItem, b: EdgePathItem) => a.zIndex - b.zIndex);
+      }
+    }
+    return items;
+  }
+
+  private computeEdgePathCached(
+    edge: FlowEdge<FlowEdgeData>,
+    sourceX: number, sourceY: number, targetX: number, targetY: number,
+    sourcePosition: Position, targetPosition: Position,
+  ): EdgePathResult {
+    const key = `${edge.type ?? 'default'}|${sourceX}|${sourceY}|${targetX}|${targetY}|` +
+      `${sourcePosition}|${targetPosition}|${edge.pathOptions?.curvature ?? ''}|` +
+      `${edge.pathOptions?.offset ?? ''}|${edge.pathOptions?.borderRadius ?? ''}|` +
+      `${edge.pathOptions?.stepPosition ?? ''}`;
+    const cached = this.edgePathCache.get(edge.id);
+    if (cached !== undefined && cached.key === key) {
+      this.edgePathCacheHits++;
+      return cached.path;
+    }
+    const path = this.computeEdgePath(
+      edge, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition,
+    );
+    this.edgePathCache.set(edge.id, new EdgePathCacheEntry(key, path));
+    this.edgePathCacheMisses++;
+    return path;
   }
 
   private computeEdgePath(
@@ -1800,10 +2045,13 @@ export class FlowStore {
    */
   startReconnect(edgeId: string, endpoint: HandleType): boolean {
     const edge = this.edgeLookup.get(edgeId);
+    const reconnectable = edge === undefined ? false : this.resolveEdgeOptions(edge).reconnectable;
     if (edge === undefined ||
       !this.interactive ||
       !this.edgesReconnectable ||
-      this.resolveEdgeOptions(edge).reconnectable === false) {
+      reconnectable === false ||
+      (reconnectable === HandleType.Source && endpoint !== HandleType.Source) ||
+      (reconnectable === HandleType.Target && endpoint !== HandleType.Target)) {
       return false;
     }
 

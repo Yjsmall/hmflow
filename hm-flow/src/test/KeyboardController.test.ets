@@ -67,6 +67,18 @@ export default function keyboardControllerTest() {
       expect(store.getNode('a') !== undefined).assertTrue();
     });
 
+    it('applies_fast_move_multiplier_when_requested', 0, () => {
+      const store = keyboardStore();
+      const controller = new KeyboardController(store);
+      const options = new KeyboardControllerOptions();
+      options.moveStep = 5;
+      options.fastMoveMultiplier = 3;
+      controller.setOptions(options);
+
+      expect(controller.handleKey(2015, '', true, true)).assertTrue();
+      expect(store.getNode('a')?.position.x).assertEqual(15);
+    });
+
     it('tracks_modifier_down_up_and_drives_additive_selection', 0, () => {
       const store = keyboardStore();
       const controller = new KeyboardController(store);

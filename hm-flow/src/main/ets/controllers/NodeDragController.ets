@@ -36,7 +36,8 @@ export class NodeDragController {
   start(nodeId: string, pointer: XYPosition): boolean {
     this.finish();
     const node = this.store.nodeLookup.get(nodeId);
-    if (node === undefined || !node.draggable || !this.store.interactive) {
+    if (node === undefined || !node.draggable || !this.store.nodesDraggable ||
+      !this.store.interactive) {
       return false;
     }
 
