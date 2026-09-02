@@ -6,10 +6,15 @@ export { HmFlow } from './src/main/ets/components/HmFlow';
 export { GraphView } from './src/main/ets/components/GraphView';
 export { ViewportComponent } from './src/main/ets/components/ViewportComponent';
 export { NodeRenderer } from './src/main/ets/components/NodeRenderer';
+export { FlowElementsRenderer } from './src/main/ets/components/FlowElementsRenderer';
 export { NodeWrapper } from './src/main/ets/components/NodeWrapper';
-export { DefaultNode, LabelNodeData } from './src/main/ets/components/DefaultNode';
+export {
+  DefaultNode, InputNode, OutputNode, GroupNode, LabelNodeData,
+} from './src/main/ets/components/DefaultNode';
 export { HandleComponent } from './src/main/ets/components/HandleComponent';
-export { EdgeRenderer } from './src/main/ets/components/EdgeRenderer';
+export {
+  EdgeRenderer, EdgeItemRenderer,
+} from './src/main/ets/components/EdgeRenderer';
 export { FlowPath } from './src/main/ets/components/FlowPath';
 export { ConnectionLineComponent } from './src/main/ets/components/ConnectionLineComponent';
 export { Background, BackgroundVariant } from './src/main/ets/components/Background';
@@ -29,6 +34,9 @@ export { FrameScheduler, IntervalFrameScheduler } from './src/main/ets/controlle
 export { AutoPanController, OnAutoPan } from './src/main/ets/controllers/AutoPanController';
 export { CanvasGestureController } from './src/main/ets/controllers/CanvasGestureController';
 export { NodeDragController } from './src/main/ets/controllers/NodeDragController';
+export {
+  ResizeController, ResizeControllerOptions,
+} from './src/main/ets/controllers/ResizeController';
 export {
   ConnectionDragController, ConnectionDragStart,
 } from './src/main/ets/controllers/ConnectionDragController';

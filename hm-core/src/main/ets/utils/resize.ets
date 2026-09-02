@@ -2,7 +2,7 @@
  * Framework-independent node resize geometry for the ArkUI NodeResizer.
  */
 
-import { Rect, XYPosition } from '../types/general';
+import { CoordinateExtent, NodeOrigin, Rect, XYPosition } from '../types/general';
 import { clamp } from './transform';
 
 export enum ResizeDirection {
@@ -25,6 +25,8 @@ export interface CalculateNodeResizeParams {
   maxWidth?: number;
   maxHeight?: number;
   keepAspectRatio?: boolean;
+  origin?: NodeOrigin;
+  extent?: CoordinateExtent;
 }
 
 function affectsLeft(direction: ResizeDirection): boolean {
@@ -60,10 +62,41 @@ export function calculateNodeResize(params: CalculateNodeResizeParams): Rect {
   const bottom = affectsBottom(params.direction);
   const horizontal = left || right;
   const vertical = top || bottom;
+  const keepAspectRatio = params.keepAspectRatio ?? false;
+  const originX = params.origin?.x ?? 0;
+  const originY = params.origin?.y ?? 0;
+  let effectiveLeft = left;
+  let effectiveTop = top;
+  let changesWidth = horizontal;
+  let changesHeight = vertical;
+  if (keepAspectRatio && horizontal && !vertical) {
+    changesHeight = true;
+    effectiveTop = left;
+  } else if (keepAspectRatio && vertical && !horizontal) {
+    changesWidth = true;
+    effectiveLeft = top;
+  }
   const minWidth = Math.max(params.minWidth ?? 10, 1);
   const minHeight = Math.max(params.minHeight ?? 10, 1);
-  const maxWidth = Math.max(params.maxWidth ?? Number.MAX_VALUE, minWidth);
-  const maxHeight = Math.max(params.maxHeight ?? Number.MAX_VALUE, minHeight);
+  let maxWidth = Math.max(params.maxWidth ?? Number.MAX_VALUE, minWidth);
+  let maxHeight = Math.max(params.maxHeight ?? Number.MAX_VALUE, minHeight);
+
+  if (params.extent !== undefined) {
+    const startLeft = start.x - start.width * originX;
+    const startTop = start.y - start.height * originY;
+    if (changesWidth) {
+      const extentWidth = effectiveLeft
+        ? startLeft + start.width - params.extent.minX
+        : params.extent.maxX - startLeft;
+      maxWidth = Math.max(Math.min(maxWidth, extentWidth), minWidth);
+    }
+    if (changesHeight) {
+      const extentHeight = effectiveTop
+        ? startTop + start.height - params.extent.minY
+        : params.extent.maxY - startTop;
+      maxHeight = Math.max(Math.min(maxHeight, extentHeight), minHeight);
+    }
+  }
 
   let rawWidth = start.width;
   let rawHeight = start.height;
@@ -80,36 +113,36 @@ export function calculateNodeResize(params: CalculateNodeResizeParams): Rect {
 
   let width = clamp(rawWidth, minWidth, maxWidth);
   let height = clamp(rawHeight, minHeight, maxHeight);
-  let x = left ? start.x + start.width - width : start.x;
-  let y = top ? start.y + start.height - height : start.y;
 
-  if (params.keepAspectRatio && start.width > 0 && start.height > 0) {
+  if (keepAspectRatio && start.width > 0 && start.height > 0) {
     const ratio = start.width / start.height;
     const minAspectWidth = Math.max(minWidth, minHeight * ratio);
     const maxAspectWidth = Math.min(maxWidth, maxHeight * ratio);
 
     if (horizontal && vertical) {
-      const widthChange = Math.abs(rawWidth - start.width) / start.width;
-      const heightChange = Math.abs(rawHeight - start.height) / start.height;
-      const desiredWidth = widthChange >= heightChange ? rawWidth : rawHeight * ratio;
+      // XYResizer keeps the side that would produce the larger aspect-locked
+      // rectangle. During shrinking this deliberately uses the smaller shrink.
+      const desiredWidth = Math.max(rawWidth, rawHeight * ratio);
       width = clamp(desiredWidth, minAspectWidth, maxAspectWidth);
       height = width / ratio;
-      x = left ? start.x + start.width - width : start.x;
-      y = top ? start.y + start.height - height : start.y;
     } else if (horizontal) {
       width = clamp(rawWidth, minAspectWidth, maxAspectWidth);
       height = width / ratio;
-      x = left ? start.x + start.width - width : start.x;
-      y = start.y + (start.height - height) / 2;
     } else if (vertical) {
       const minAspectHeight = minAspectWidth / ratio;
       const maxAspectHeight = maxAspectWidth / ratio;
       height = clamp(rawHeight, minAspectHeight, maxAspectHeight);
       width = height * ratio;
-      x = start.x + (start.width - width) / 2;
-      y = top ? start.y + start.height - height : start.y;
     }
   }
 
+  const deltaWidth = effectiveLeft ? start.width - width : width - start.width;
+  const deltaHeight = effectiveTop ? start.height - height : height - start.height;
+  const x = changesWidth
+    ? start.x + (effectiveLeft ? deltaWidth * (1 - originX) : deltaWidth * originX)
+    : start.x;
+  const y = changesHeight
+    ? start.y + (effectiveTop ? deltaHeight * (1 - originY) : deltaHeight * originY)
+    : start.y;
   return { x, y, width, height };
 }

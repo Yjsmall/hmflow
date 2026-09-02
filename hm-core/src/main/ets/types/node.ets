@@ -99,6 +99,17 @@ export interface NodeBounds {
 
 export type NodeLookup = Map<string, InternalNode>;
 
+/** Immutable geometry captured at the beginning of one node-drag transaction. */
+export interface NodeDragSnapshot {
+  id: string;
+  position: XYPosition;
+  positionAbsolute: XYPosition;
+  width: number;
+  height: number;
+  extentType: NodeExtentType;
+  extent?: CoordinateExtent;
+}
+
 /**
  * Internal runtime node. Wraps the user node with measured dimensions,
  * absolute position and handle bounds.

@@ -191,6 +191,51 @@ export default function selectionTest() {
       expect(store.nodeLookup.get('a')?.position.y).assertEqual(20);
     });
 
+    it('multi_drag_uses_one_snap_offset_for_the_selection', 0, () => {
+      const store = makeSelectionStore();
+      store.setNodes([
+        { id: 'a', position: { x: 10, y: 10 }, data: { label: 'a' } as TestNodeData },
+        { id: 'b', position: { x: 83, y: 47 }, data: { label: 'b' } as TestNodeData },
+      ]);
+      store.updateNodeMeasured('a', 20, 20);
+      store.updateNodeMeasured('b', 20, 20);
+      store.snapToGrid = true;
+      store.snapGrid = { x: 20, y: 20 };
+      store.setSelection(new Set<string>(['a', 'b']));
+
+      const snapshots = store.snapshotDragItems();
+      store.moveDragItemsBy(snapshots, { x: 13, y: 27 });
+
+      expect(store.nodeLookup.get('a')?.position.x).assertEqual(20);
+      expect(store.nodeLookup.get('a')?.position.y).assertEqual(40);
+      expect(store.nodeLookup.get('b')?.position.x).assertEqual(93);
+      expect(store.nodeLookup.get('b')?.position.y).assertEqual(77);
+      expect((store.nodeLookup.get('b')?.position.x ?? 0) -
+        (store.nodeLookup.get('a')?.position.x ?? 0)).assertEqual(73);
+    });
+
+    it('multi_drag_clamps_the_whole_selection_to_node_extent', 0, () => {
+      const store = makeSelectionStore();
+      store.setNodes([
+        { id: 'a', position: { x: 10, y: 10 }, data: { label: 'a' } as TestNodeData },
+        { id: 'b', position: { x: 70, y: 30 }, data: { label: 'b' } as TestNodeData },
+      ]);
+      store.updateNodeMeasured('a', 40, 20);
+      store.updateNodeMeasured('b', 40, 20);
+      store.nodeExtent = { minX: 0, minY: 0, maxX: 120, maxY: 80 };
+      store.setSelection(new Set<string>(['a', 'b']));
+
+      const snapshots = store.snapshotDragItems();
+      store.moveDragItemsBy(snapshots, { x: 40, y: 50 });
+
+      expect(store.nodeLookup.get('a')?.position.x).assertEqual(20);
+      expect(store.nodeLookup.get('a')?.position.y).assertEqual(40);
+      expect(store.nodeLookup.get('b')?.position.x).assertEqual(80);
+      expect(store.nodeLookup.get('b')?.position.y).assertEqual(60);
+      expect((store.nodeLookup.get('b')?.position.x ?? 0) -
+        (store.nodeLookup.get('a')?.position.x ?? 0)).assertEqual(60);
+    });
+
     it('selected_nodes_are_elevated_and_sorted', 0, () => {
       const store = makeSelectionStore();
       const nodes: FlowNode<FlowNodeData>[] = [

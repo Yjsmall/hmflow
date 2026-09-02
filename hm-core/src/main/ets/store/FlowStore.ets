@@ -25,7 +25,9 @@ import {
   ConnectionLineType, EdgePathItem, EdgeStyle, FlowEdge, FlowEdgeData,
   OnReconnect, OnReconnectEnd, OnReconnectStart,
 } from '../types/edge';
-import { FlowNode, FlowNodeData, InternalNode, NodeLookup } from '../types/node';
+import {
+  FlowNode, FlowNodeData, InternalNode, NodeDragSnapshot, NodeLookup,
+} from '../types/node';
 import {
   Handle, HandleBounds, HandleConnectionLike, HandleType, IsValidConnection,
   OnConnectStartParams,
@@ -51,12 +53,17 @@ import {
   calculateNodePosition, calcFitViewport, ExpandParentResult, expandParentForNode,
   getInternalNodesBounds, getNodesInside, updateAbsolutePositions,
 } from '../utils/graph';
+import {
+  calculateMultiDragSnapOffset, getDragSnapshotBounds, getMultiDragNodeExtent,
+} from '../utils/drag';
 import { getEdgePosition } from '../utils/edges/positions';
 import { getBezierPath } from '../utils/edges/bezier';
 import { getSimpleBezierPath } from '../utils/edges/simplebezier';
 import { getSmoothStepPath } from '../utils/edges/smoothstep';
 import { getStraightPath } from '../utils/edges/straight';
-import { EdgePathResult, reconnectEdge } from '../utils/edges/edgeGeneral';
+import {
+  EdgePathResult, getElevatedEdgeZIndex, reconnectEdge,
+} from '../utils/edges/edgeGeneral';
 import { getClosestHandle, getHandle, isConnectionValid } from '../utils/connections';
 import {
   applyEdgeChanges, copyEdge, copyNode, updateConnectionLookup,
@@ -542,12 +549,16 @@ export class FlowStore {
   }
 
   /** Moves a node with extent clamping; keeps positionAbsolute in sync. */
-  updateNodePosition(nodeId: string, nextPosition: XYPosition): void {
+  updateNodePosition(
+    nodeId: string,
+    nextPosition: XYPosition,
+    effectiveNodeExtent: CoordinateExtent | undefined = this.nodeExtent,
+  ): void {
     const expansion: ExpandParentResult = expandParentForNode(
-      nodeId, nextPosition, this.nodeLookup, this.nodeExtent,
+      nodeId, nextPosition, this.nodeLookup, effectiveNodeExtent,
     );
     const result = calculateNodePosition(
-      nodeId, expansion.position, this.nodeLookup, this.nodeExtent,
+      nodeId, expansion.position, this.nodeLookup, effectiveNodeExtent,
     );
     if (result === undefined) {
       return;
@@ -631,24 +642,71 @@ export class FlowStore {
     this.updateNodePosition(nodeId, { x: rect.x, y: rect.y });
   }
 
-  /** Emits the final controlled-mode position and dimension changes. */
-  commitNodeResize(nodeId: string, rect: Rect): void {
-    this.updateNodeRect(nodeId, rect);
+  /** Emits controlled-mode resize changes for the node and compensated children. */
+  publishNodeResizeChanges(
+    nodeId: string,
+    childNodeIds: string[],
+    resizing: boolean,
+  ): void {
+    const node = this.nodeLookup.get(nodeId);
+    if (node === undefined) {
+      return;
+    }
     const positionChange: NodePositionChange = {
       id: nodeId,
       type: NodeChangeType.Position,
-      position: { x: rect.x, y: rect.y },
-      dragging: false,
+      position: { x: node.position.x, y: node.position.y },
+      positionAbsolute: {
+        x: node.positionAbsolute.x,
+        y: node.positionAbsolute.y,
+      },
     };
+    if (!resizing) {
+      positionChange.dragging = false;
+    }
     const dimensionChange: NodeDimensionChange = {
       id: nodeId,
       type: NodeChangeType.Dimensions,
-      dimensions: { width: rect.width, height: rect.height },
-      resizing: false,
+      dimensions: { width: node.dimensionWidth, height: node.dimensionHeight },
+      resizing,
       setAttributes: true,
     };
     const changes: NodeChange<FlowNodeData>[] = [positionChange, dimensionChange];
+    const emittedChildren = new Set<string>();
+    childNodeIds.forEach((childId: string) => {
+      if (emittedChildren.has(childId)) {
+        return;
+      }
+      emittedChildren.add(childId);
+      const child = this.nodeLookup.get(childId);
+      if (child !== undefined) {
+        const childChange: NodePositionChange = {
+          id: childId,
+          type: NodeChangeType.Position,
+          position: { x: child.position.x, y: child.position.y },
+          positionAbsolute: {
+            x: child.positionAbsolute.x,
+            y: child.positionAbsolute.y,
+          },
+        };
+        changes.push(childChange);
+      }
+    });
     this.onNodesChange?.(changes);
+  }
+
+  /** Emits the final controlled-mode position and dimension changes. */
+  commitNodeResize(
+    nodeId: string,
+    rect: Rect,
+    childNodeIds: string[] = [],
+  ): void {
+    this.updateNodeRect(nodeId, rect);
+    const node = this.nodeLookup.get(nodeId);
+    if (node !== undefined) {
+      node.resizing = false;
+    }
+    this.publishNodeResizeChanges(nodeId, childNodeIds, false);
   }
 
   /** Called by GraphView's onAreaChange (canvas size in vp). */
@@ -1179,14 +1237,35 @@ export class FlowStore {
   /** Snapshot of every selected node's position (multi-drag start). */
   snapshotSelectedPositions(): Map<string, XYPosition> {
     const snapshot = new Map<string, XYPosition>();
+    this.snapshotDragItems().forEach((item: NodeDragSnapshot) => {
+      snapshot.set(item.id, { x: item.position.x, y: item.position.y });
+    });
+    return snapshot;
+  }
+
+  /** Captures draggable roots for a stable drag transaction. */
+  snapshotDragItems(primaryNodeId?: string): Map<string, NodeDragSnapshot> {
+    const snapshots = new Map<string, NodeDragSnapshot>();
     this.nodeLookup.forEach((node: InternalNode) => {
       // A selected parent already carries its descendants. Moving a selected
       // child separately as well would apply the drag delta twice.
-      if (node.selected && !this.hasSelectedAncestor(node)) {
-        snapshot.set(node.id, { x: node.position.x, y: node.position.y });
+      if ((node.selected || node.id === primaryNodeId) && node.draggable &&
+        !this.hasSelectedAncestor(node)) {
+        snapshots.set(node.id, {
+          id: node.id,
+          position: { x: node.position.x, y: node.position.y },
+          positionAbsolute: {
+            x: node.positionAbsolute.x,
+            y: node.positionAbsolute.y,
+          },
+          width: node.dimensionWidth,
+          height: node.dimensionHeight,
+          extentType: node.extentType,
+          extent: node.extent,
+        });
       }
     });
-    return snapshot;
+    return snapshots;
   }
 
   private hasSelectedAncestor(node: InternalNode): boolean {
@@ -1208,12 +1287,62 @@ export class FlowStore {
 
   /** Moves every node in `startPositions` by the same flow-space delta. */
   moveNodesBy(startPositions: Map<string, XYPosition>, delta: XYPosition): void {
-    startPositions.forEach((start: XYPosition, id: string) => {
-      let nextPosition: XYPosition = { x: start.x + delta.x, y: start.y + delta.y };
-      if (this.snapToGrid) {
-        nextPosition = snapPosition(nextPosition, this.snapGrid);
+    const snapshots = new Map<string, NodeDragSnapshot>();
+    startPositions.forEach((position: XYPosition, id: string) => {
+      const node = this.nodeLookup.get(id);
+      if (node !== undefined) {
+        snapshots.set(id, {
+          id,
+          position: { x: position.x, y: position.y },
+          positionAbsolute: {
+            x: node.positionAbsolute.x + position.x - node.position.x,
+            y: node.positionAbsolute.y + position.y - node.position.y,
+          },
+          width: node.dimensionWidth,
+          height: node.dimensionHeight,
+          extentType: node.extentType,
+          extent: node.extent,
+        });
       }
-      this.updateNodePosition(id, nextPosition);
+    });
+    this.moveDragItemsBy(snapshots, delta);
+  }
+
+  /** Moves immutable drag snapshots using group-level snap and extent rules. */
+  moveDragItemsBy(
+    snapshots: Map<string, NodeDragSnapshot>,
+    delta: XYPosition,
+  ): void {
+    const isMultiDrag = snapshots.size > 1;
+    const snapOffset: XYPosition = isMultiDrag && this.snapToGrid
+      ? calculateMultiDragSnapOffset(snapshots, delta, this.snapGrid)
+      : { x: 0, y: 0 };
+    const bounds: Rect | undefined = isMultiDrag && this.nodeExtent !== undefined
+      ? getDragSnapshotBounds(snapshots)
+      : undefined;
+
+    snapshots.forEach((snapshot: NodeDragSnapshot) => {
+      let nextPosition: XYPosition = {
+        x: snapshot.position.x + delta.x,
+        y: snapshot.position.y + delta.y,
+      };
+      if (this.snapToGrid) {
+        nextPosition = isMultiDrag
+          ? {
+            x: Math.round(nextPosition.x + snapOffset.x),
+            y: Math.round(nextPosition.y + snapOffset.y),
+          }
+          : snapPosition(nextPosition, this.snapGrid);
+      }
+
+      const adjustedExtent = bounds !== undefined && this.nodeExtent !== undefined
+        ? getMultiDragNodeExtent(snapshot, bounds, this.nodeExtent)
+        : undefined;
+      if (adjustedExtent !== undefined) {
+        this.updateNodePosition(snapshot.id, nextPosition, adjustedExtent);
+      } else {
+        this.updateNodePosition(snapshot.id, nextPosition);
+      }
     });
   }
 
@@ -1433,7 +1562,8 @@ export class FlowStore {
       }
       const sourceNode = this.nodeLookup.get(edge.source);
       const targetNode = this.nodeLookup.get(edge.target);
-      if (sourceNode === undefined || targetNode === undefined) {
+      if (sourceNode === undefined || targetNode === undefined ||
+        sourceNode.hidden || targetNode.hidden) {
         return;
       }
 
@@ -1464,7 +1594,10 @@ export class FlowStore {
         position.sourcePosition, position.targetPosition, edge.type,
         edge.label, edge.markerStart, edge.markerEnd,
         edge.style, edge.labelStyle,
-        (edge.zIndex ?? 0) + (this.elevateEdgesOnSelect && edge.selected ? 1000 : 0),
+        getElevatedEdgeZIndex(
+          sourceNode, targetNode, edge.selected ?? false,
+          edge.zIndex ?? 0, this.elevateEdgesOnSelect,
+        ),
         edge.ariaLabel,
         edge.focusable ?? true,
         edge.data,

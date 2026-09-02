@@ -1,7 +1,7 @@
 import {
   FlowStore, InternalNode, XYPosition,
 } from 'hm-core';
-import { DefaultNode } from './DefaultNode';
+import { DefaultNode, GroupNode, InputNode, OutputNode } from './DefaultNode';
 import { NodeDragController } from '../controllers/NodeDragController';
 
 /**
@@ -78,6 +78,12 @@ export struct NodeWrapper {
       if (this.node !== undefined) {
         if (this.node.type !== undefined && this.nodeTypes[this.node.type] !== undefined) {
           this.nodeTypes[this.node.type].builder(this.node)
+        } else if (this.node.type === 'input') {
+          InputNode({ store: this.store, node: this.node })
+        } else if (this.node.type === 'output') {
+          OutputNode({ store: this.store, node: this.node })
+        } else if (this.node.type === 'group') {
+          GroupNode({ store: this.store, node: this.node })
         } else {
           DefaultNode({ store: this.store, node: this.node })
         }
@@ -91,6 +97,7 @@ export struct NodeWrapper {
     // coordinates. `offset` would start from Stack's centered layout slot.
     .width(this.wrapperWidth())
     .height(this.wrapperHeight())
+    .zIndex(this.node?.z ?? 0)
     .onAreaChange((_old: Area, area: Area) => {
       const width = area.width as number;
       const height = area.height as number;

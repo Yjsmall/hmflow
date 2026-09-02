@@ -71,6 +71,28 @@ export function isEdgeVisible(
   return getOverlappingArea(viewRect, boxToRect({ x: edgeBox.x, y: edgeBox.y, x2, y2 })) > 0;
 }
 
+/**
+ * Resolves an edge's stacking level against its endpoints.
+ *
+ * Edges connected to a child node inherit that node's z level so they can
+ * render above the parent container. Selected endpoints only participate
+ * when edge elevation is enabled, matching @xyflow/system.
+ */
+export function getElevatedEdgeZIndex(
+  sourceNode: InternalNode,
+  targetNode: InternalNode,
+  selected: boolean,
+  zIndex: number,
+  elevateOnSelect: boolean,
+): number {
+  const edgeZ = elevateOnSelect && selected ? zIndex + 1000 : zIndex;
+  const sourceZ = sourceNode.parentId !== undefined ||
+    (elevateOnSelect && sourceNode.selected) ? sourceNode.z : 0;
+  const targetZ = targetNode.parentId !== undefined ||
+    (elevateOnSelect && targetNode.selected) ? targetNode.z : 0;
+  return edgeZ + Math.max(sourceZ, targetZ);
+}
+
 /** Default edge id generator: `xy-edge__{source}{sourceHandle}-{target}{targetHandle}`. */
 export function getEdgeId(connection: Connection): string {
   return `xy-edge__${connection.source}${connection.sourceHandle ?? ''}-${connection.target}${connection.targetHandle ?? ''}`;

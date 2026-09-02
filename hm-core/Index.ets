@@ -13,7 +13,7 @@ export {
 
 export {
   FlowNodeData, FlowNode, NodeExtentType, NodeMeasured, NodeHandle,
-  NodeHandleBounds, NodeBounds, InternalNode, NodeLookup,
+  NodeHandleBounds, NodeBounds, InternalNode, NodeLookup, NodeDragSnapshot,
 } from './src/main/ets/types/node';
 
 export {
@@ -62,6 +62,10 @@ export {
 } from './src/main/ets/utils/transform';
 
 export {
+  calculateMultiDragSnapOffset, getDragSnapshotBounds, getMultiDragNodeExtent,
+} from './src/main/ets/utils/drag';
+
+export {
   getOutgoerIds, getIncomerIds, getNodePositionWithOrigin,
   getInternalNodesBounds, getNodesInside, getConnectedEdges, getFitViewNodes,
   calcFitViewport, updateAbsolutePositions, calculateNodePosition, NodePositionResult,
@@ -70,7 +74,8 @@ export {
 
 export {
   EdgePathResult, EdgeCenterParams, ReconnectEdgeOptions, GetEdgeId,
-  getEdgeCenter, isEdgeVisible, getEdgeId, addEdge, reconnectEdge,
+  getEdgeCenter, isEdgeVisible, getElevatedEdgeZIndex,
+  getEdgeId, addEdge, reconnectEdge,
 } from './src/main/ets/utils/edges/edgeGeneral';
 
 export { GetBezierPathParams, getBezierPath } from './src/main/ets/utils/edges/bezier';

@@ -65,7 +65,9 @@ interface MyNodeData extends FlowNodeData {
 - **自动平移**：节点拖拽或框选靠近画布边缘时持续 autoPan
 - **背景网格**：Canvas 支持 dots / lines / cross，随视口平移缩放
 - **边类型**：`default`(bezier) / `simplebezier` / `smoothstep` / `step` / `straight`
+- **内置节点类型**：`default` / `input` / `output` / `group`；自定义 `nodeTypes` 可覆盖同名类型
 - **节点层级**：支持 `node.zIndex`，选中节点默认提升 1000 层级；后代始终位于父节点之上
+- **子流边层级**：连接子节点的边继承端点层级，可显示在父容器之上；同层节点仍覆盖边
 - **节点缩放**：八方向 NodeResizer，支持 min/max、等比例和 resize 生命周期事件
 - **浮动工具栏**：NodeToolbar / EdgeToolbar 在屏幕空间渲染，不随视口缩放
 - **Controls**：缩放、fitView、全局交互锁定控制面板
@@ -152,6 +154,9 @@ const nodes: FlowNode<FlowNodeData>[] = [
   data: childData,
 }
 ```
+
+`hidden` 与 xyflow 一致按节点独立控制：隐藏父节点不会隐式修改子节点状态；需要隐藏
+整棵子树时由宿主同步设置各后代。边自身隐藏或任一端点隐藏时不会渲染。
 
 ## 自定义边类型
 
@@ -407,6 +412,11 @@ HmFlow({
 `NodePositionChange` 和 `NodeDimensionChange`；也可以监听
 `onNodeResizeStart`、`onNodeResize`、`onNodeResizeEnd`。
 
+缩放事务由 `ResizeController` 管理。带 `extentType: NodeExtentType.Parent` 的子节点
+不会缩放到父节点之外；父节点从 top/left 方向缩放时会补偿直接子节点的相对坐标，
+使其绝对位置保持不变。多选拖拽同样使用一个公共网格偏移和选区整体 extent，节点间
+相对距离不会因逐节点吸附或边界裁剪而变化。
+
 `NodeToolbar` 和 `EdgeToolbar` 也可以单独导入自行布局。默认 Overlay 仅在
 恰好选中一个对应元素时显示，工具栏使用屏幕坐标，因此不会随 viewport zoom 缩放。
 
@@ -438,5 +448,4 @@ uv run python hmflow_device.py capture --name baseline
 
 ## 暂未实现（扩展位）
 
-- 子流程的父级隐藏/删除传播
 - zoom/pan 惯性及 duration 动画

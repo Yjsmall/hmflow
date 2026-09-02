@@ -56,7 +56,18 @@ export default function resizeTest() {
       expect(rect.height).assertClose(70, 1e-9);
     });
 
-    it('keeps_aspect_ratio_from_side_and_centers_other_axis', 0, () => {
+    it('keeps_smaller_corner_shrink_when_aspect_ratio_is_locked', 0, () => {
+      const rect = calculateNodeResize({
+        startRect: { x: 0, y: 0, width: 100, height: 50 },
+        direction: ResizeDirection.BottomRight,
+        delta: { x: -20, y: -30 },
+        keepAspectRatio: true,
+      });
+      expect(rect.width).assertClose(80, 1e-9);
+      expect(rect.height).assertClose(40, 1e-9);
+    });
+
+    it('keeps_aspect_ratio_from_side_using_node_origin', 0, () => {
       const params: CalculateNodeResizeParams = {
         startRect: { x: 0, y: 0, width: 100, height: 50 },
         direction: ResizeDirection.Right,
@@ -66,7 +77,47 @@ export default function resizeTest() {
       const rect = calculateNodeResize(params);
       expect(rect.width).assertClose(120, 1e-9);
       expect(rect.height).assertClose(60, 1e-9);
-      expect(rect.y).assertClose(-5, 1e-9);
+      expect(rect.y).assertClose(0, 1e-9);
+    });
+
+    it('keeps_aspect_ratio_centered_for_center_origin', 0, () => {
+      const rect = calculateNodeResize({
+        startRect: { x: 50, y: 25, width: 100, height: 50 },
+        direction: ResizeDirection.Right,
+        delta: { x: 20, y: 0 },
+        keepAspectRatio: true,
+        origin: { x: 0.5, y: 0.5 },
+      });
+      expect(rect.width).assertClose(120, 1e-9);
+      expect(rect.height).assertClose(60, 1e-9);
+      expect(rect.x).assertClose(60, 1e-9);
+      expect(rect.y).assertClose(30, 1e-9);
+    });
+
+    it('clamps_resize_to_coordinate_extent', 0, () => {
+      const rect = calculateNodeResize({
+        startRect: { x: 20, y: 10, width: 50, height: 30 },
+        direction: ResizeDirection.BottomRight,
+        delta: { x: 200, y: 100 },
+        extent: { minX: 0, minY: 0, maxX: 120, maxY: 80 },
+      });
+      expect(rect.x).assertEqual(20);
+      expect(rect.y).assertEqual(10);
+      expect(rect.width).assertEqual(100);
+      expect(rect.height).assertEqual(70);
+    });
+
+    it('clamps_top_left_resize_to_coordinate_extent', 0, () => {
+      const rect = calculateNodeResize({
+        startRect: { x: 20, y: 10, width: 50, height: 30 },
+        direction: ResizeDirection.TopLeft,
+        delta: { x: -100, y: -100 },
+        extent: { minX: 0, minY: 0, maxX: 120, maxY: 80 },
+      });
+      expect(rect.x).assertEqual(0);
+      expect(rect.y).assertEqual(0);
+      expect(rect.width).assertEqual(70);
+      expect(rect.height).assertEqual(40);
     });
   });
 }

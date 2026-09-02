@@ -1,6 +1,9 @@
 import {
-  calculateNodeResize, FlowStore, InternalNode, Rect, ResizeDirection,
+  FlowStore, InternalNode, ResizeDirection,
 } from 'hm-core';
+import {
+  ResizeController, ResizeControllerOptions,
+} from '../controllers/ResizeController';
 
 const RESIZE_DIRECTIONS: ResizeDirection[] = [
   ResizeDirection.TopLeft,
@@ -25,7 +28,20 @@ struct NodeResizeHandle {
   @Param keepAspectRatio: boolean = false;
   @Param color: string = '#1a73e8';
 
-  private startRect: Rect = { x: 0, y: 0, width: 0, height: 0 };
+  private resizeController: ResizeController = new ResizeController(new FlowStore());
+
+  aboutToAppear(): void {
+    this.resizeController.setStore(this.store);
+  }
+
+  @Monitor('store')
+  onStoreChange(): void {
+    this.resizeController.setStore(this.store);
+  }
+
+  aboutToDisappear(): void {
+    this.resizeController.dispose();
+  }
 
   private handleSize(): number {
     return 10 / this.store.renderTransform.zoom;
@@ -65,26 +81,14 @@ struct NodeResizeHandle {
     }
   }
 
-  private currentRect(): Rect {
-    if (this.node === undefined) {
-      return { x: 0, y: 0, width: 0, height: 0 };
-    }
-    return {
-      x: this.node.position.x,
-      y: this.node.position.y,
-      width: this.node.dimensionWidth,
-      height: this.node.dimensionHeight,
-    };
-  }
-
-  private finishResize(): void {
-    if (this.node === undefined || !this.node.resizing) {
-      return;
-    }
-    const rect = this.currentRect();
-    this.node.resizing = false;
-    this.store.commitNodeResize(this.node.id, rect);
-    this.store.onNodeResizeEnd?.(this.node.id, rect);
+  private controllerOptions(): ResizeControllerOptions {
+    const options = new ResizeControllerOptions();
+    options.minWidth = this.minWidth;
+    options.minHeight = this.minHeight;
+    options.maxWidth = this.maxWidth;
+    options.maxHeight = this.maxHeight;
+    options.keepAspectRatio = this.keepAspectRatio;
+    return options;
   }
 
   build() {
@@ -107,38 +111,23 @@ struct NodeResizeHandle {
       .priorityGesture(
         PanGesture({ fingers: 1, distance: 1 })
           .onActionStart((_event: GestureEvent) => {
-            if (this.node === undefined ||
-              !this.store.interactive ||
-              !this.node.resizable) {
+            if (this.node === undefined) {
               return;
             }
-            this.startRect = this.currentRect();
-            this.node.resizing = true;
-            this.store.onNodeResizeStart?.(this.node.id, this.startRect);
+            this.resizeController.start(
+              this.node.id,
+              this.resizeDirection,
+              this.controllerOptions(),
+            );
           })
           .onActionUpdate((event: GestureEvent) => {
-            if (this.node === undefined || !this.node.resizing) {
-              return;
-            }
-            const zoom = this.store.renderTransform.zoom;
-            const rect = calculateNodeResize({
-              startRect: this.startRect,
-              direction: this.resizeDirection,
-              delta: { x: event.offsetX / zoom, y: event.offsetY / zoom },
-              minWidth: this.minWidth,
-              minHeight: this.minHeight,
-              maxWidth: this.maxWidth,
-              maxHeight: this.maxHeight,
-              keepAspectRatio: this.keepAspectRatio,
-            });
-            this.store.updateNodeRect(this.node.id, rect);
-            this.store.onNodeResize?.(this.node.id, rect);
+            this.resizeController.update({ x: event.offsetX, y: event.offsetY });
           })
           .onActionEnd((_event: GestureEvent) => {
-            this.finishResize();
+            this.resizeController.finish();
           })
           .onActionCancel(() => {
-            this.finishResize();
+            this.resizeController.finish();
           })
       )
   }

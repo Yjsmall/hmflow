@@ -1,6 +1,6 @@
 import {
   AutoPanResult, copyNode, FlowNode, FlowNodeData, FlowStore, InternalNode,
-  NodeChange, NodeChangeType, NodePositionChange, XYPosition,
+  NodeChange, NodeChangeType, NodeDragSnapshot, NodePositionChange, XYPosition,
 } from 'hm-core';
 import { AutoPanController } from './AutoPanController';
 import { FrameScheduler, IntervalFrameScheduler } from './FrameScheduler';
@@ -9,7 +9,7 @@ import { FrameScheduler, IntervalFrameScheduler } from './FrameScheduler';
 export class NodeDragController {
   private store: FlowStore;
   private readonly autoPan: AutoPanController;
-  private startPositions: Map<string, XYPosition> = new Map<string, XYPosition>();
+  private dragItems: Map<string, NodeDragSnapshot> = new Map<string, NodeDragSnapshot>();
   private dragDelta: XYPosition = { x: 0, y: 0 };
   private autoPanFlowOffset: XYPosition = { x: 0, y: 0 };
   private primaryNodeId: string | undefined = undefined;
@@ -48,18 +48,21 @@ export class NodeDragController {
       this.store.setSelection(selected);
     }
 
-    this.startPositions = node.selected
-      ? this.store.snapshotSelectedPositions()
-      : new Map<string, XYPosition>();
-    if (!node.selected) {
-      this.startPositions.set(node.id, { x: node.position.x, y: node.position.y });
+    this.dragItems = this.store.snapshotDragItems(node.id);
+    if (this.dragItems.size === 0) {
+      return false;
     }
     this.dragDelta = { x: 0, y: 0 };
     this.autoPanFlowOffset = { x: 0, y: 0 };
     this.primaryNodeId = node.id;
     this.active = true;
-    this.draggingSelection = this.startPositions.size > 1;
-    node.dragging = true;
+    this.draggingSelection = this.dragItems.size > 1;
+    this.dragItems.forEach((_item: NodeDragSnapshot, id: string) => {
+      const draggedNode = this.store.nodeLookup.get(id);
+      if (draggedNode !== undefined) {
+        draggedNode.dragging = true;
+      }
+    });
     this.autoPan.start(pointer, this.store.autoPanOnNodeDrag, (movement: AutoPanResult) => {
       const zoom = this.store.getZoom();
       if (zoom <= 0) {
@@ -118,7 +121,7 @@ export class NodeDragController {
     }
     this.draggingSelection = false;
     this.primaryNodeId = undefined;
-    this.startPositions.clear();
+    this.dragItems.clear();
     return true;
   }
 
@@ -137,7 +140,7 @@ export class NodeDragController {
   }
 
   private updateDraggedNodes(): void {
-    this.store.moveNodesBy(this.startPositions, {
+    this.store.moveDragItemsBy(this.dragItems, {
       x: this.dragDelta.x + this.autoPanFlowOffset.x,
       y: this.dragDelta.y + this.autoPanFlowOffset.y,
     });
@@ -153,7 +156,7 @@ export class NodeDragController {
 
   private eventDraggedNodes(): FlowNode<FlowNodeData>[] {
     const nodes: FlowNode<FlowNodeData>[] = [];
-    this.startPositions.forEach((_position: XYPosition, id: string) => {
+    this.dragItems.forEach((_item: NodeDragSnapshot, id: string) => {
       const node = this.store.nodeLookup.get(id);
       if (node !== undefined) {
         nodes.push(this.eventNode(node));
@@ -164,7 +167,7 @@ export class NodeDragController {
 
   private emitPositionChanges(dragging: boolean): void {
     const changes: NodeChange<FlowNodeData>[] = [];
-    this.startPositions.forEach((_start: XYPosition, id: string) => {
+    this.dragItems.forEach((_item: NodeDragSnapshot, id: string) => {
       const moved = this.store.nodeLookup.get(id);
       if (moved !== undefined) {
         const change: NodePositionChange = {

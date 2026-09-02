@@ -1,6 +1,6 @@
 import { EdgePathItem, FlowStore, InternalNode } from 'hm-core';
-import { EdgeReconnectRenderer, EdgeRenderer } from './EdgeRenderer';
-import { NodeRenderer } from './NodeRenderer';
+import { EdgeReconnectRenderer } from './EdgeRenderer';
+import { FlowElementsRenderer } from './FlowElementsRenderer';
 import { ConnectionLineComponent } from './ConnectionLineComponent';
 import { NodeResizerRenderer } from './NodeResizer';
 
@@ -28,8 +28,11 @@ export struct ViewportComponent {
   build() {
     Stack() {
       Stack() {
-        EdgeRenderer({ store: this.store, edgeTypes: this.edgeTypes })
-        NodeRenderer({ store: this.store, nodeTypes: this.nodeTypes })
+        FlowElementsRenderer({
+          store: this.store,
+          nodeTypes: this.nodeTypes,
+          edgeTypes: this.edgeTypes,
+        })
         EdgeReconnectRenderer({ store: this.store })
         NodeResizerRenderer({
           store: this.store,

@@ -1,7 +1,7 @@
 # HmFlow 迁移待办清单
 
 > 对照 React Flow (xyflow) 原版功能面的差距分析。
-> 最后更新：2026-09-01（首轮真机交互回归与修复后）
+> 最后更新：2026-09-02（内置节点与子流跨层渲染补齐后）
 >
 > 图例：🟡 骨架已有、缺细节（小改动）｜🔴 完全未做（独立工作）｜⛔ 移动端不适用，明确放弃
 
@@ -18,6 +18,7 @@
 - `applyNodeChanges` / `applyEdgeChanges` / `addEdge`
 - HandleRegistry（替代 document.querySelector）、onAreaChange（替代 ResizeObserver）
 - 自定义节点类型（nodeTypes / WrappedBuilder 注册表）
+- 内置节点类型 default / input / output / group（同名自定义 nodeTypes 优先）
 - Background 点阵背景、视口裁剪渲染（visibleNodes）
 - 边 markerStart / markerEnd（Arrow / ArrowClosed，颜色与尺寸配置）
 - 边 label（路径中点文字）与 interactionWidth 触屏热区
@@ -41,22 +42,25 @@
 - 父节点递归删除子图（数组顺序无关，`deletable: false` 后代保留并阻断隐式子树删除）
 - controlled 数据隔离：Store 不回写宿主节点，选择快照不泄漏内部可变对象
 - 父子 z 层级继承（父节点选中提升时，后代仍保持在父节点之上）
+- 子流边层级继承（连接后代的边可跨父容器渲染，同层节点覆盖边）
+- hidden 等价语义（父子独立；边自身或任一端点隐藏时过滤）
 - 真机修正：NodeWrapper 绝对布局、Controls 约束、Path px/vp 密度补偿
 - 真机修正：节点/画布手势仲裁、全局 interactive 锁定、精确边路径点选、边重连锚点层级与边路径响应式刷新
 - 组件生命周期：动态 Handle 注册迁移、最新 @Event 转发、拖拽结束/取消统一提交最终位置
 - 动画边 label / marker 渲染、自定义边 data 刷新、重叠边按 zIndex 与渲染顺序命中
 - 真机验证：节点与父子拖拽、框选、连线、边点选/重连、NodeResizer、Controls 锁定
 - 键盘操作与 ArkUI 无障碍标签
-- hm-core 单测 94 例，与原版 JS dist 数值对拍、嵌套坐标、controlled 隔离、递归删除及边路径命中用例全绿
+- hm-core 192 个 Local Test 声明，覆盖原版 JS dist 数值对拍、嵌套坐标、
+  controlled 隔离、递归删除、边路径命中和拖拽/缩放几何；当前环境均已通过测试源码编译
 
 ---
 
-## 二、建议下一批做（子流程）
+## 二、子流程补齐（已完成）
 
-### 2.1 父子隐藏与跨层级渲染语义 🔴
+### 2.1 父子隐藏与跨层级渲染语义 ✅
 
-- 隐藏传播仍需单独定义；父节点删除已经实现递归子图处理。
-- 父容器背景与子图边的跨层级渲染仍需定义；当前不透明父节点会遮住其内部边路径。
+- `hidden` 按 xyflow 语义由每个节点独立控制，不隐式级联；边自身或任一端点隐藏即过滤。
+- EdgeItemRenderer 与 NodeWrapper 共享 Stack 层级，嵌套端点边继承节点 z，父容器不再遮边。
 
 ---
 
@@ -110,18 +114,18 @@
 
 - 同步把 constants.ts 的 16 条 errorMessages 补齐为常量表（现仅内联 3 条）。
 
-### 6.2 高影响功能缺口（每项含单测 + 真机回归）
+### 6.2 高影响功能缺口（每项含单测；真机回归暂缓）
 
 1. **translateExtent（视口边界约束）✅**：`panBy/setTransform/zoom/fitView`
    统一通过 d3-zoom 等价约束，`panBy` 返回是否发生实际位移；autoPan 使用约束后的
    真实位移补偿节点和连线。
-2. **内置节点类型 input/output/group 🔴**：DefaultNode.ets 仅 default 单把手双侧；
-   对照 react/src/components/Nodes/{InputNode,OutputNode,GroupNode}.tsx。
-3. **多选拖动组内几何一致性 🟡**：以首个选中节点计算统一 snap 偏移与整体
-   extent 修正（对照 XYDrag.ts:176-190、xydrag/utils.ts:130 calculateSnapOffset），
-   现逐节点独立 clamp 会破坏组内相对位置。
-4. **resize 子节点补偿 + extent:parent 约束 🔴**：top/left 缩放时补偿子节点
-   绝对位置（对照 XYResizer.ts:194-215），父容器缩放子节点不漂移。
+2. **内置节点类型 input/output/group ✅**：input 仅 source、output 仅 target、group
+   无 label/handle；default 使用 target top + source bottom，并支持节点级位置覆盖。
+3. **多选拖动组内几何一致性 ✅**：以首个拖动节点计算统一 snap 偏移，以选区
+   整体范围生成逐节点 extent；不可拖动节点和已选父节点的后代不进入 drag roots。
+4. **resize 子节点补偿 + extent:parent 约束 ✅**：ResizeController 负责缩放事务、
+   受控变更协议和 Store 替换清理；top/left 缩放保持子节点绝对位置，受约束子节点
+   同时构成父节点最小缩放范围。
 5. **拖拽过程实时受控变更 ✅**：NodeDragController 已对齐原版
    updateNodePositions，逐帧发送 `dragging=true`，结束前发送 `dragging=false`。
 6. **autoPanOnConnect ✅**：ConnectionDragController 以屏幕指针为事实源，滚屏后重新
@@ -155,8 +159,7 @@
 
 1. **FlowStore 行为域拆分（进行中）**：已新增 FlowController、
    CanvasGestureController、NodeDragController、ConnectionDragController、
-   AutoPanController 和可注入 FrameScheduler；FlowStore 保持门面。resize 后续继续按
-   同一模式提取。
+   AutoPanController、ResizeController 和可注入 FrameScheduler；FlowStore 保持门面。
 2. **主题常量集中**：#1a73e8×11、24×11、键码 23/62/66 等抽到
    `hm-flow/src/main/ets/theme.ets`，与 constants.ts 对齐命名。
 3. **错误回调透出 ✅**：FlowStore.onError 已通过 FlowController 生命周期以 @Event
@@ -230,7 +233,7 @@
   在切换和销毁时解绑组件回调。
 - GraphView/NodeWrapper 只负责 ArkUI 事件适配，手势状态机和 timer 生命周期可在
   本地 Hypium 测试中确定性驱动。
-- 当前共有 hm-core 184、hm-flow 13、entry 1 个 Local Test 声明（合计 198）；
+- 当前共有 hm-core 192、hm-flow 17、entry 1 个 Local Test 声明（合计 210）；
   三模块测试源码均通过 UnitTestArkTS。官方 Local Test 命令应使用
   `-p module=hm_flow`，不能带
   `@default`。当前 HarmonyOS 26.0.0 Linux Previewer 明确报告

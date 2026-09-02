@@ -4,6 +4,31 @@ import {
 } from 'hm-core';
 import { ConnectionDragController } from '../controllers/ConnectionDragController';
 
+function markerRenderKey(marker: EdgeMarker | undefined): string {
+  if (marker === undefined) {
+    return '';
+  }
+  return `${marker.type}|${marker.color ?? ''}|${marker.width ?? 0}|` +
+    `${marker.height ?? 0}|${marker.strokeWidth ?? 0}`;
+}
+
+/** Immutable projection key used by both standalone and mixed renderers. */
+export function edgeRenderKey(item: EdgePathItem): string {
+  return `${item.id}|${item.d}|${item.selected}|${item.animated}|` +
+    `${item.type ?? ''}|${item.label ?? ''}|${item.labelX}|${item.labelY}|` +
+    `${item.source}|${item.target}|${item.sourceX}|${item.sourceY}|` +
+    `${item.targetX}|${item.targetY}|${item.sourcePosition}|${item.targetPosition}|` +
+    `${item.interactionWidth}|${item.zIndex}|${item.focusable}|${item.ariaLabel ?? ''}|` +
+    `${item.style?.strokeColor ?? ''}|${item.style?.strokeWidth ?? 0}|` +
+    `${item.style?.selectedStrokeColor ?? ''}|${item.style?.selectedStrokeWidth ?? 0}|` +
+    `${item.style?.dashLength ?? 0}|${item.style?.dashGap ?? 0}|` +
+    `${item.labelStyle?.fontSize ?? 0}|${item.labelStyle?.fontColor ?? ''}|` +
+    `${item.labelStyle?.backgroundColor ?? ''}|${item.labelStyle?.paddingHorizontal ?? 0}|` +
+    `${item.labelStyle?.paddingVertical ?? 0}|${item.labelStyle?.borderRadius ?? 0}|` +
+    `${markerRenderKey(item.markerStart)}|${markerRenderKey(item.markerEnd)}|` +
+    `${item.renderRevision}`;
+}
+
 /** Owns the per-edge animation state so ForEach edges animate independently. */
 @ComponentV2
 struct AnimatedEdgePath {
@@ -141,13 +166,14 @@ struct EdgeReconnectHandle {
 }
 
 /**
- * Renders all edges as ArkUI Path components. The `d` strings produced by
+ * Renders one edge as ArkUI Path components. The `d` strings produced by
  * hm-core are SVG path commands, which Path.commands() consumes directly —
  * the same strings the React version feeds into SVG <path d="...">.
  */
 @ComponentV2
-export struct EdgeRenderer {
+export struct EdgeItemRenderer {
   @Param store: FlowStore = new FlowStore();
+  @Param item: EdgePathItem | undefined = undefined;
   /** Custom edge builders keyed by FlowEdge.type. */
   @Param edgeTypes: Record<string, WrappedBuilder<[EdgePathItem]>> = {};
 
@@ -167,35 +193,6 @@ export struct EdgeRenderer {
       return item.style?.selectedStrokeWidth ?? item.style?.strokeWidth ?? 2;
     }
     return item.style?.strokeWidth ?? 1.5;
-  }
-
-  /**
-   * EdgePathItem is an immutable projection rather than an @ObservedV2
-   * object. Include render-affecting values in the ForEach key so a path is
-   * rebuilt after selection, reconnect, or node movement.
-   */
-  private renderKey(item: EdgePathItem): string {
-    return `${item.id}|${item.d}|${item.selected}|${item.animated}|` +
-      `${item.type ?? ''}|${item.label ?? ''}|${item.labelX}|${item.labelY}|` +
-      `${item.source}|${item.target}|${item.sourceX}|${item.sourceY}|` +
-      `${item.targetX}|${item.targetY}|${item.sourcePosition}|${item.targetPosition}|` +
-      `${item.interactionWidth}|${item.zIndex}|${item.focusable}|${item.ariaLabel ?? ''}|` +
-      `${item.style?.strokeColor ?? ''}|${item.style?.strokeWidth ?? 0}|` +
-      `${item.style?.selectedStrokeColor ?? ''}|${item.style?.selectedStrokeWidth ?? 0}|` +
-      `${item.style?.dashLength ?? 0}|${item.style?.dashGap ?? 0}|` +
-      `${item.labelStyle?.fontSize ?? 0}|${item.labelStyle?.fontColor ?? ''}|` +
-      `${item.labelStyle?.backgroundColor ?? ''}|${item.labelStyle?.paddingHorizontal ?? 0}|` +
-      `${item.labelStyle?.paddingVertical ?? 0}|${item.labelStyle?.borderRadius ?? 0}|` +
-      `${this.markerKey(item.markerStart)}|${this.markerKey(item.markerEnd)}|` +
-      `${item.renderRevision}`;
-  }
-
-  private markerKey(marker: EdgeMarker | undefined): string {
-    if (marker === undefined) {
-      return '';
-    }
-    return `${marker.type}|${marker.color ?? ''}|${marker.width ?? 0}|` +
-      `${marker.height ?? 0}|${marker.strokeWidth ?? 0}`;
   }
 
   private handleEdgeKey(item: EdgePathItem, event: KeyEvent | undefined): void {
@@ -355,12 +352,31 @@ export struct EdgeRenderer {
 
   build() {
     Stack() {
+      if (this.item !== undefined) {
+        this.edge(this.item)
+      }
+    }
+    .width('100%')
+    .height('100%')
+    .hitTestBehavior(HitTestMode.Transparent)
+    .zIndex(this.item?.zIndex ?? 0)
+  }
+}
+
+/** Standalone edge layer retained for direct consumers. */
+@ComponentV2
+export struct EdgeRenderer {
+  @Param store: FlowStore = new FlowStore();
+  @Param edgeTypes: Record<string, WrappedBuilder<[EdgePathItem]>> = {};
+
+  build() {
+    Stack() {
       ForEach(
         this.store.edgePaths,
         (item: EdgePathItem) => {
-          this.edge(item)
+          EdgeItemRenderer({ store: this.store, item, edgeTypes: this.edgeTypes })
         },
-        (item: EdgePathItem) => this.renderKey(item),
+        (item: EdgePathItem) => edgeRenderKey(item),
       )
     }
     .width('100%')

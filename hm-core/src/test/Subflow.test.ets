@@ -1,6 +1,8 @@
 import { describe, it, expect } from '@ohos/hypium';
 import { FlowStore } from '../main/ets/store/FlowStore';
-import { FlowNode, FlowNodeData, NodeExtentType } from '../main/ets/types/node';
+import {
+  FlowNode, FlowNodeData, InternalNode, NodeExtentType,
+} from '../main/ets/types/node';
 import { Position } from '../main/ets/types/general';
 import { HandleType } from '../main/ets/types/handle';
 import { getInternalNodesBounds } from '../main/ets/utils/graph';
@@ -138,6 +140,66 @@ export default function subflowTest() {
       expect(edge.sourceY).assertEqual(102);
       expect(edge.targetX).assertEqual(300);
       expect(edge.targetY).assertEqual(122);
+    });
+
+    it('elevates_edges_connected_to_nested_nodes', 0, () => {
+      const store = nestedStore();
+      store.addNodeItems([{
+        id: 'target',
+        position: { x: 300, y: 100 },
+        width: 80,
+        height: 40,
+        data: data('target'),
+      }]);
+      store.registerHandle({
+        nodeId: 'child', handleId: undefined,
+        type: HandleType.Source, position: Position.Right,
+        x: 49, y: 18, width: 8, height: 8,
+        isConnectable: true, isConnectableStart: true, isConnectableEnd: true,
+      });
+      store.registerHandle({
+        nodeId: 'target', handleId: undefined,
+        type: HandleType.Target, position: Position.Left,
+        x: 0, y: 18, width: 8, height: 8,
+        isConnectable: true, isConnectableStart: true, isConnectableEnd: true,
+      });
+      store.setEdges([{ id: 'nested-edge', source: 'child', target: 'target' }]);
+
+      const childZ = store.nodeLookup.get('child')?.z ?? 0;
+      expect(childZ > 0).assertTrue();
+      expect(store.edgePaths[0].zIndex).assertEqual(childZ);
+    });
+
+    it('filters_edges_with_hidden_endpoints_without_cascading_parent_hidden', 0, () => {
+      const store = nestedStore();
+      store.addNodeItems([{
+        id: 'target',
+        position: { x: 300, y: 100 },
+        width: 80,
+        height: 40,
+        data: data('target'),
+      }]);
+      store.registerHandle({
+        nodeId: 'child', handleId: undefined,
+        type: HandleType.Source, position: Position.Right,
+        x: 49, y: 18, width: 8, height: 8,
+        isConnectable: true, isConnectableStart: true, isConnectableEnd: true,
+      });
+      store.registerHandle({
+        nodeId: 'target', handleId: undefined,
+        type: HandleType.Target, position: Position.Left,
+        x: 0, y: 18, width: 8, height: 8,
+        isConnectable: true, isConnectableStart: true, isConnectableEnd: true,
+      });
+      store.setEdges([{ id: 'nested-edge', source: 'child', target: 'target' }]);
+
+      store.updateNode('parent', { hidden: true });
+      expect(store.nodeLookup.get('child')?.hidden).assertFalse();
+      expect(store.visibleNodes.some((node: InternalNode) => node.id === 'child')).assertTrue();
+      expect(store.edgePaths.length).assertEqual(1);
+
+      store.updateNode('child', { hidden: true });
+      expect(store.edgePaths.length).assertEqual(0);
     });
 
     it('uses_absolute_positions_for_flow_bounds', 0, () => {
