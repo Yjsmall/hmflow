@@ -118,6 +118,9 @@ export interface Viewport {
   zoom: number;
 }
 
+/** A semantic key name, HarmonyOS key code, or alternative key list. */
+export type FlowKeyCode = string | number | Array<string | number>;
+
 /** The minimal description of an edge between two nodes. */
 export interface Connection {
   source: string;

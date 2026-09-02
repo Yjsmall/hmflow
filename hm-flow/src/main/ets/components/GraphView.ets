@@ -1,10 +1,14 @@
 import {
-  EdgePathItem, FlowStore, getEdgeAtPoint, InternalNode, Position, SelectionMode, XYPosition,
+  defaultDeleteKeyCode, defaultMultiSelectionKeyCode, EdgePathItem, FlowKeyCode,
+  FlowStore, getEdgeAtPoint, InternalNode, Position, SelectionMode, XYPosition,
 } from 'hm-core';
 import { ViewportComponent } from './ViewportComponent';
 import { Background, BackgroundVariant } from './Background';
 import { ToolbarOverlay } from './Toolbars';
 import { CanvasGestureController } from '../controllers/CanvasGestureController';
+import {
+  KeyboardController, KeyboardControllerOptions,
+} from '../controllers/KeyboardController';
 
 /**
  * Measures the canvas, hosts the viewport and the canvas-level gestures.
@@ -33,6 +37,8 @@ export struct GraphView {
   @Param selectMode: boolean = false;
   @Param selectionMode: SelectionMode = SelectionMode.Partial;
   @Param keyboardMoveStep: number = 5;
+  @Param deleteKeyCode: FlowKeyCode | undefined = defaultDeleteKeyCode();
+  @Param multiSelectionKeyCode: FlowKeyCode | undefined = defaultMultiSelectionKeyCode();
   @Param showBackground: boolean = true;
   @Param backgroundVariant: BackgroundVariant = BackgroundVariant.Dots;
   @Param backgroundGap: number = 24;
@@ -40,6 +46,8 @@ export struct GraphView {
 
   private gestureController: CanvasGestureController =
     new CanvasGestureController(new FlowStore());
+  private keyboardController: KeyboardController =
+    new KeyboardController(new FlowStore());
   private canvasWidth: number = 0;
   private canvasHeight: number = 0;
   private canvasGlobalX: number = 0;
@@ -47,11 +55,14 @@ export struct GraphView {
 
   aboutToAppear(): void {
     this.gestureController.setStore(this.store);
+    this.keyboardController.setStore(this.store);
+    this.syncKeyboardOptions();
   }
 
   @Monitor('store')
   onStoreChange(): void {
     this.gestureController.setStore(this.store);
+    this.keyboardController.setStore(this.store);
     if (this.canvasWidth > 0 && this.canvasHeight > 0) {
       this.store.updateDimensions(
         this.canvasWidth, this.canvasHeight, this.canvasGlobalX, this.canvasGlobalY,
@@ -61,6 +72,20 @@ export struct GraphView {
 
   aboutToDisappear(): void {
     this.gestureController.dispose();
+    this.keyboardController.dispose();
+  }
+
+  @Monitor('keyboardMoveStep', 'deleteKeyCode', 'multiSelectionKeyCode')
+  onKeyboardOptionsChange(): void {
+    this.syncKeyboardOptions();
+  }
+
+  private syncKeyboardOptions(): void {
+    const options = new KeyboardControllerOptions();
+    options.moveStep = this.keyboardMoveStep;
+    options.deleteKeyCode = this.deleteKeyCode;
+    options.multiSelectionKeyCode = this.multiSelectionKeyCode;
+    this.keyboardController.setOptions(options);
   }
 
   /** Pointer position relative to this component (vp). */
@@ -72,31 +97,12 @@ export struct GraphView {
   }
 
   private handleKeyEvent(event: KeyEvent | undefined): void {
-    if (event === undefined || event.type !== KeyType.Down ||
-      !this.store.keyboardAccessible || !this.store.interactive) {
+    if (event === undefined) {
       return;
     }
-    const text = event.keyText;
-    if (event.keyCode === 67 || event.keyCode === 112 ||
-      text === 'Backspace' || text === 'Delete') {
-      const deleted = this.store.deleteSelected();
-      if (deleted[0] > 0 || deleted[1] > 0) {
-        event.stopPropagation();
-      }
-      return;
-    }
-
-    let movement: XYPosition | undefined = undefined;
-    if (event.keyCode === 19 || text === 'ArrowUp') {
-      movement = { x: 0, y: -this.keyboardMoveStep };
-    } else if (event.keyCode === 20 || text === 'ArrowDown') {
-      movement = { x: 0, y: this.keyboardMoveStep };
-    } else if (event.keyCode === 21 || text === 'ArrowLeft') {
-      movement = { x: -this.keyboardMoveStep, y: 0 };
-    } else if (event.keyCode === 22 || text === 'ArrowRight') {
-      movement = { x: this.keyboardMoveStep, y: 0 };
-    }
-    if (movement !== undefined && this.store.moveSelectedBy(movement) > 0) {
+    if (this.keyboardController.handleKey(
+      event.keyCode, event.keyText, event.type === KeyType.Down,
+    )) {
       event.stopPropagation();
     }
   }

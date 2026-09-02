@@ -542,6 +542,30 @@ export default function flowStoreTest() {
       expect(changed).assertEqual(1);
     });
 
+    it('click_selection_is_exclusive_until_multi_selection_is_active', 0, () => {
+      const store = makeStore();
+      store.clickNode('a');
+      store.clickNode('a');
+      expect(store.getNode('a')?.selected).assertTrue();
+
+      store.multiSelectionActive = true;
+      store.clickNode('b');
+      expect(store.getSelection().nodes.length).assertEqual(2);
+      store.clickNode('a');
+      expect(store.getNode('a')?.selected).assertFalse();
+      expect(store.getNode('b')?.selected).assertTrue();
+
+      store.multiSelectionActive = false;
+      store.clickEdge('e1');
+      expect(store.getSelection().nodes.length).assertEqual(0);
+      expect(store.getEdge('e1')?.selected).assertTrue();
+      store.clickEdge('e1');
+      expect(store.getEdge('e1')?.selected).assertTrue();
+      store.multiSelectionActive = true;
+      store.clickEdge('e1');
+      expect(store.getEdge('e1')?.selected).assertFalse();
+    });
+
     it('deleteElements_deletes_requested_items', 0, () => {
       const store = makeStore();
       const result = store.deleteElements({ nodeIds: ['a'] });

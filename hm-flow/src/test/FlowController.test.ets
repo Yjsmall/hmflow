@@ -69,6 +69,7 @@ export default function flowControllerTest() {
       options.edgesReconnectable = false;
       options.interactive = false;
       options.keyboardAccessible = false;
+      options.keyboardInputActive = true;
       options.translateExtent = { minX: 0, minY: 0, maxX: 500, maxY: 300 };
       options.defaultViewport = { x: -20, y: -30, zoom: 1.5 };
       options.nodeOrigin = { x: 0.5, y: 0.5 };
@@ -99,6 +100,7 @@ export default function flowControllerTest() {
       expect(store.edgesReconnectable).assertFalse();
       expect(store.interactive).assertFalse();
       expect(store.keyboardAccessible).assertFalse();
+      expect(store.keyboardInputActive).assertTrue();
       expect(store.translateExtent.maxX).assertEqual(500);
       expect(store.nodeOrigin.x).assertEqual(0.5);
       expect(store.defaultEdgeOptions?.animated).assertTrue();

@@ -1,5 +1,5 @@
 import {
-  FlowStore, InternalNode, XYPosition,
+  FlowStore, InternalNode, isFlowActivationKey, XYPosition,
 } from 'hm-core';
 import { DefaultNode, GroupNode, InputNode, OutputNode } from './DefaultNode';
 import { NodeDragController } from '../controllers/NodeDragController';
@@ -63,12 +63,11 @@ export struct NodeWrapper {
   private handleNodeKey(event: KeyEvent | undefined): void {
     if (event === undefined || event.type !== KeyType.Down ||
       this.node === undefined || !this.store.keyboardAccessible ||
-      !this.node.focusable || !this.store.interactive) {
+      this.store.keyboardInputActive || !this.node.focusable || !this.store.interactive) {
       return;
     }
-    if (event.keyCode === 23 || event.keyCode === 62 || event.keyCode === 66 ||
-      event.keyText === 'Enter' || event.keyText === ' ') {
-      this.store.toggleNodeSelected(this.node.id);
+    if (isFlowActivationKey(event.keyCode, event.keyText)) {
+      this.store.selectNode(this.node.id);
       event.stopPropagation();
     }
   }

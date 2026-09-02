@@ -40,12 +40,11 @@ export class NodeDragController {
       return false;
     }
 
-    if ((!this.store.selectNodesOnDrag || !node.selectable) && !node.selected) {
+    if ((!this.store.selectNodesOnDrag || !node.selectable) &&
+      !this.store.multiSelectionActive && !node.selected) {
       this.store.clearSelection();
     } else if (this.store.selectNodesOnDrag && node.selectable && !node.selected) {
-      const selected = new Set<string>();
-      selected.add(node.id);
-      this.store.setSelection(selected);
+      this.store.selectNode(node.id);
     }
 
     this.dragItems = this.store.snapshotDragItems(node.id);

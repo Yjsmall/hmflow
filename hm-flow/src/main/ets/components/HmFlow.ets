@@ -1,6 +1,7 @@
 import {
-  ConnectionLineType, DefaultEdgeOptions, defaultNodeOrigin, EdgePathItem, EdgeStyle,
-  FitViewOptions, FlowEdge, FlowEdgeData,
+  ConnectionLineType, DefaultEdgeOptions, defaultDeleteKeyCode,
+  defaultMultiSelectionKeyCode, defaultNodeOrigin, EdgePathItem, EdgeStyle,
+  FitViewOptions, FlowEdge, FlowEdgeData, FlowKeyCode,
   FlowNode, FlowNodeData, FlowStore,
   IsValidConnection, InternalNode, OnBeforeDelete, OnConnect, OnConnectEnd,
   OnConnectStart, OnDelete, OnEdgeClick, OnEdgesChange, OnEdgesDelete, OnError,
@@ -89,6 +90,10 @@ export struct HmFlow {
   @Param interactive: boolean = true;
   @Param keyboardAccessible: boolean = true;
   @Param keyboardMoveStep: number = 5;
+  @Param deleteKeyCode: FlowKeyCode | undefined = defaultDeleteKeyCode();
+  @Param multiSelectionKeyCode: FlowKeyCode | undefined = defaultMultiSelectionKeyCode();
+  /** Set while a custom node editor has focus to suppress graph shortcuts. */
+  @Param keyboardInputActive: boolean = false;
   @Param showNodeResizer: boolean = false;
   @Param nodeResizeMinWidth: number = 40;
   @Param nodeResizeMinHeight: number = 24;
@@ -198,6 +203,7 @@ export struct HmFlow {
     options.edgesReconnectable = this.edgesReconnectable;
     options.interactive = this.interactive;
     options.keyboardAccessible = this.keyboardAccessible;
+    options.keyboardInputActive = this.keyboardInputActive;
     return options;
   }
 
@@ -216,7 +222,7 @@ export struct HmFlow {
     'onlyRenderVisibleElements', 'connectOnClick', 'selectNodesOnDrag',
     'nodeDragThreshold', 'connectionDragThreshold', 'connectionLineType',
     'connectionLineStyle', 'isValidConnection',
-    'onBeforeDelete', 'interactive', 'keyboardAccessible',
+    'onBeforeDelete', 'interactive', 'keyboardAccessible', 'keyboardInputActive',
   )
   onStoreOptionsChange(): void {
     this.syncStoreOptions();
@@ -301,6 +307,8 @@ export struct HmFlow {
         selectMode: this.selectMode,
         selectionMode: this.selectionMode,
         keyboardMoveStep: this.keyboardMoveStep,
+        deleteKeyCode: this.deleteKeyCode,
+        multiSelectionKeyCode: this.multiSelectionKeyCode,
         showBackground: this.showBackground,
         backgroundVariant: this.backgroundVariant,
         backgroundGap: this.backgroundGap,

@@ -1,6 +1,6 @@
 import {
   EdgeMarker, EdgePathItem, FlowStore, getEdgeAtPoint, getEdgeMarkerCommands,
-  HandleType, MarkerType, XYPosition,
+  HandleType, isFlowActivationKey, MarkerType, XYPosition,
 } from 'hm-core';
 import { ConnectionDragController } from '../controllers/ConnectionDragController';
 
@@ -197,12 +197,12 @@ export struct EdgeItemRenderer {
 
   private handleEdgeKey(item: EdgePathItem, event: KeyEvent | undefined): void {
     if (event === undefined || event.type !== KeyType.Down ||
-      !this.store.keyboardAccessible || !item.focusable || !this.store.interactive) {
+      !this.store.keyboardAccessible || this.store.keyboardInputActive ||
+      !item.focusable || !this.store.interactive) {
       return;
     }
-    if (event.keyCode === 23 || event.keyCode === 62 || event.keyCode === 66 ||
-      event.keyText === 'Enter' || event.keyText === ' ') {
-      this.store.toggleEdgeSelected(item.id);
+    if (isFlowActivationKey(event.keyCode, event.keyText)) {
+      this.store.selectEdge(item.id);
       event.stopPropagation();
     }
   }

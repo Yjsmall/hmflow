@@ -1,6 +1,6 @@
 import {
   FlowStore, getHandlePosition, Handle, HandleBounds, HandleType,
-  IsValidConnection, Position, XYPosition,
+  IsValidConnection, isFlowActivationKey, Position, XYPosition,
 } from 'hm-core';
 import { ConnectionDragController } from '../controllers/ConnectionDragController';
 
@@ -238,11 +238,10 @@ export struct HandleComponent {
 
   private handleKeyEvent(event: KeyEvent | undefined): void {
     if (event === undefined || event.type !== KeyType.Down ||
-      !this.store.keyboardAccessible || !this.isConnectable) {
+      !this.store.keyboardAccessible || this.store.keyboardInputActive || !this.isConnectable) {
       return;
     }
-    if (event.keyCode === 23 || event.keyCode === 62 || event.keyCode === 66 ||
-      event.keyText === 'Enter' || event.keyText === ' ') {
+    if (isFlowActivationKey(event.keyCode, event.keyText)) {
       this.activateClickConnection();
       event.stopPropagation();
     }

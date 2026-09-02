@@ -47,6 +47,7 @@ export class FlowControllerOptions {
   edgesReconnectable: boolean = true;
   interactive: boolean = true;
   keyboardAccessible: boolean = true;
+  keyboardInputActive: boolean = false;
 }
 
 /** Callback bridge kept separate from options so event replacement stays explicit. */
@@ -179,6 +180,10 @@ export class FlowController {
     this.store.edgesReconnectable = options.edgesReconnectable;
     this.store.interactive = options.interactive;
     this.store.keyboardAccessible = options.keyboardAccessible;
+    this.store.keyboardInputActive = options.keyboardInputActive;
+    if (!options.interactive || !options.keyboardAccessible || options.keyboardInputActive) {
+      this.store.multiSelectionActive = false;
+    }
     this.store.syncViewport(this.store.getViewport());
     if (options.viewport !== undefined) {
       this.store.syncViewport(options.viewport);

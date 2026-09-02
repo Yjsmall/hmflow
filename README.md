@@ -406,10 +406,14 @@ HmFlow({
 
 ## 键盘与可访问性
 
-- 聚焦节点或边后，Enter/空格切换选择
+- 聚焦节点或边后，Enter/空格选择；按住多选键时可增量选择或反选
 - 方向键按 `keyboardMoveStep` 移动全部选中节点
-- Delete/Backspace 删除选中元素
+- `deleteKeyCode` 配置删除键，`multiSelectionKeyCode` 配置多选修饰键；均支持
+  ArkUI 数字 keyCode、keyText 字符串或候选数组，传 `undefined` 可关闭
+- 默认兼容 Delete/Backspace，以及 HarmonyOS 当前和旧版键码
 - `keyboardAccessible: false` 可整体关闭键盘交互
+- 自定义节点内的 TextInput/TextArea 聚焦时，将 `keyboardInputActive` 设为 `true`，
+  可阻止冒泡事件误删或移动画布元素；失焦时恢复为 `false`
 - 节点和边可通过 `ariaLabel` 设置读屏文案，并通过 `focusable: false` 跳过焦点
 - Handle、Controls、MiniMap 带有默认可访问性文案
 

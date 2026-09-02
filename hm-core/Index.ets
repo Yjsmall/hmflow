@@ -8,7 +8,7 @@ export {
   XYPosition, XYZPosition, Dimensions, PartialDimensions, Rect, Box,
   Transform, CoordinateExtent, infiniteExtent, NodeOrigin, defaultNodeOrigin,
   SnapGrid, Viewport, Connection, HandleConnection, ConnectionMode, OnConnect,
-  OnError, ConnectionLookup, SelectionMode, SelectionRect, Padding, FitViewOptions,
+  OnError, ConnectionLookup, SelectionMode, SelectionRect, Padding, FitViewOptions, FlowKeyCode,
 } from './src/main/ets/types/general';
 
 export {
@@ -102,6 +102,11 @@ export {
   updateConnectionLookup, copyNode, copyEdge,
   applyNodeChanges, applyEdgeChanges, createSelectionChange, getSelectionChanges,
 } from './src/main/ets/utils/store';
+
+export {
+  defaultDeleteKeyCode, defaultMultiSelectionKeyCode,
+  matchesFlowKeyCode, isFlowActivationKey,
+} from './src/main/ets/utils/keyboard';
 
 export {
   MiniMapTransform, getViewportRect, getMiniMapTransform,

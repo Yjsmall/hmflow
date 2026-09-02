@@ -193,6 +193,24 @@ export default function gestureControllersTest() {
       expect(store.getNode('b')?.position.x).assertEqual(180);
     });
 
+    it('node_drag_adds_to_selection_while_multi_key_is_active', 0, () => {
+      const store = makeStore();
+      store.autoPanOnNodeDrag = false;
+      const selected = new Set<string>();
+      selected.add('a');
+      store.setSelection(selected);
+      store.multiSelectionActive = true;
+      const controller = new NodeDragController(store, new TestFrameScheduler());
+
+      expect(controller.start('b', { x: 200, y: 100 })).assertTrue();
+      controller.update({ x: 210, y: 100 }, { x: 10, y: 0 });
+      controller.finish();
+
+      expect(store.getSelection().nodes.length).assertEqual(2);
+      expect(store.getNode('a')?.position.x).assertEqual(20);
+      expect(store.getNode('b')?.position.x).assertEqual(190);
+    });
+
     it('connection_drag_auto_pan_keeps_pointer_in_flow_coordinates', 0, () => {
       const store = makeStore();
       const scheduler = new TestFrameScheduler();

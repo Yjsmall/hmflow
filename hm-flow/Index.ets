@@ -43,3 +43,6 @@ export {
 export {
   FlowController, FlowControllerEvents, FlowControllerOptions,
 } from './src/main/ets/controllers/FlowController';
+export {
+  KeyboardController, KeyboardControllerOptions,
+} from './src/main/ets/controllers/KeyboardController';

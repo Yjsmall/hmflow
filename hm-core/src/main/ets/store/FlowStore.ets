@@ -173,6 +173,8 @@ export class FlowStore {
   @Trace edgesReconnectable: boolean = true;
   @Trace interactive: boolean = true;
   @Trace keyboardAccessible: boolean = true;
+  @Trace keyboardInputActive: boolean = false;
+  @Trace multiSelectionActive: boolean = false;
   connectionMode: ConnectionMode = ConnectionMode.Strict;
   /** Allow tap-source then tap-target connection creation. */
   connectOnClick: boolean = true;
@@ -1089,16 +1091,12 @@ export class FlowStore {
     if (node === undefined || !node.selectable || !this.interactive) {
       return;
     }
-    node.selected = !node.selected;
-    this.updateNodeHierarchyZ();
     const change: NodeSelectionChange = {
       id: nodeId,
       type: NodeChangeType.Select,
-      selected: node.selected,
+      selected: !node.selected,
     };
-    const changes: NodeChange<FlowNodeData>[] = [change];
-    this.onNodesChange?.(changes);
-    this.emitSelectionChange();
+    this.applyElementSelectionChanges([change], []);
   }
 
   /** Toggles one edge's selection and emits an EdgeSelectionChange. */
@@ -1113,8 +1111,91 @@ export class FlowStore {
       type: EdgeChangeType.Select,
       selected: !(edge.selected ?? false),
     };
-    const changes: EdgeChange<FlowEdgeData>[] = [change];
-    this.applyEdgeChangesToStore(changes);
+    this.applyElementSelectionChanges([], [change]);
+  }
+
+  /** Applies React Flow click selection semantics for one node. */
+  selectNode(nodeId: string): void {
+    const target = this.nodeLookup.get(nodeId);
+    if (target === undefined || !target.selectable || !this.interactive) {
+      return;
+    }
+    const nodeChanges: NodeChange<FlowNodeData>[] = [];
+    this.nodeLookup.forEach((node: InternalNode) => {
+      let selected = node.selected;
+      if (node.id === nodeId) {
+        selected = target.selected && this.multiSelectionActive ? false : true;
+      } else if (!this.multiSelectionActive) {
+        selected = false;
+      }
+      if (node.selected !== selected) {
+        nodeChanges.push({ id: node.id, type: NodeChangeType.Select, selected });
+      }
+    });
+    const edgeChanges: EdgeChange<FlowEdgeData>[] = [];
+    if (!this.multiSelectionActive) {
+      this.edges.forEach((edge: FlowEdge<FlowEdgeData>) => {
+        if (edge.selected === true) {
+          edgeChanges.push({ id: edge.id, type: EdgeChangeType.Select, selected: false });
+        }
+      });
+    }
+    this.applyElementSelectionChanges(nodeChanges, edgeChanges);
+  }
+
+  /** Applies React Flow click selection semantics for one edge. */
+  selectEdge(edgeId: string): void {
+    const target = this.edgeLookup.get(edgeId);
+    if (target === undefined || this.resolveEdgeOptions(target).selectable === false ||
+      !this.interactive) {
+      return;
+    }
+    const edgeChanges: EdgeChange<FlowEdgeData>[] = [];
+    this.edges.forEach((edge: FlowEdge<FlowEdgeData>) => {
+      let selected = edge.selected === true;
+      if (edge.id === edgeId) {
+        selected = edge.selected === true && this.multiSelectionActive ? false : true;
+      } else if (!this.multiSelectionActive) {
+        selected = false;
+      }
+      if ((edge.selected === true) !== selected) {
+        edgeChanges.push({ id: edge.id, type: EdgeChangeType.Select, selected });
+      }
+    });
+    const nodeChanges: NodeChange<FlowNodeData>[] = [];
+    if (!this.multiSelectionActive) {
+      this.nodeLookup.forEach((node: InternalNode) => {
+        if (node.selected) {
+          nodeChanges.push({ id: node.id, type: NodeChangeType.Select, selected: false });
+        }
+      });
+    }
+    this.applyElementSelectionChanges(nodeChanges, edgeChanges);
+  }
+
+  private applyElementSelectionChanges(
+    nodeChanges: NodeChange<FlowNodeData>[],
+    edgeChanges: EdgeChange<FlowEdgeData>[],
+  ): boolean {
+    if (nodeChanges.length === 0 && edgeChanges.length === 0) {
+      return false;
+    }
+    nodeChanges.forEach((change: NodeChange<FlowNodeData>) => {
+      const node = this.nodeLookup.get((change as NodeSelectionChange).id);
+      if (node !== undefined) {
+        node.selected = (change as NodeSelectionChange).selected;
+      }
+    });
+    if (nodeChanges.length > 0) {
+      this.updateNodeHierarchyZ();
+      this.onNodesChange?.(nodeChanges);
+    }
+    if (edgeChanges.length > 0) {
+      this.setEdges(applyEdgeChanges(edgeChanges, this.edges));
+      this.onEdgesChange?.(edgeChanges);
+    }
+    this.emitSelectionChange();
+    return true;
   }
 
   clearSelection(): boolean {
@@ -1141,19 +1222,7 @@ export class FlowStore {
         edgeChanges.push(change);
       }
     });
-    if (nodeChanges.length === 0 && edgeChanges.length === 0) {
-      return false;
-    }
-    if (nodeChanges.length > 0) {
-      this.updateNodeHierarchyZ();
-      this.onNodesChange?.(nodeChanges);
-    }
-    if (edgeChanges.length > 0) {
-      this.setEdges(applyEdgeChanges(edgeChanges, this.edges));
-      this.onEdgesChange?.(edgeChanges);
-    }
-    this.emitSelectionChange();
-    return true;
+    return this.applyElementSelectionChanges(nodeChanges, edgeChanges);
   }
 
   clickNode(nodeId: string): boolean {
@@ -1162,7 +1231,7 @@ export class FlowStore {
       return false;
     }
     if (node.selectable) {
-      this.toggleNodeSelected(nodeId);
+      this.selectNode(nodeId);
     }
     this.onNodeClick?.(this.nodeSnapshot(node));
     return true;
@@ -1174,7 +1243,7 @@ export class FlowStore {
       return false;
     }
     if (this.resolveEdgeOptions(edge).selectable !== false) {
-      this.toggleEdgeSelected(edgeId);
+      this.selectEdge(edgeId);
     }
     const current = this.edgeLookup.get(edgeId);
     this.onEdgeClick?.(this.resolveEdgeOptions(current ?? edge));

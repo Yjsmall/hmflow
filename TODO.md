@@ -50,7 +50,7 @@
 - 动画边 label / marker 渲染、自定义边 data 刷新、重叠边按 zIndex 与渲染顺序命中
 - 真机验证：节点与父子拖拽、框选、连线、边点选/重连、NodeResizer、Controls 锁定
 - 键盘操作与 ArkUI 无障碍标签
-- hm-core 199 个 Local Test 声明，覆盖原版 JS dist 数值对拍、嵌套坐标、
+- hm-core 200 个 Local Test 声明，覆盖原版 JS dist 数值对拍、嵌套坐标、
   controlled 隔离、递归删除、边路径命中和拖拽/缩放几何；当前环境均已通过测试源码编译
 
 ---
@@ -136,7 +136,8 @@
    不可变节点/边快照或画布 flow 坐标。
 9. **EdgeMarker 字符串形式 ✅**：`markerEnd: 'arrow'` 快捷写法已规范化到统一类型；
    markerUnits 的 strokeWidth/userSpaceOnUse 缩放和 orient 方向由纯几何函数处理。
-10. **isInputDOMNode 🟡**：蓝牙键盘在输入框聚焦时屏蔽 Delete 删除与方向键移动。
+10. **isInputDOMNode ArkUI 等价实现 ✅**：`keyboardInputActive` 由输入组件的
+    onFocus/onBlur 驱动，统一屏蔽 Delete、方向移动和元素激活键。
 11. **selectNodesOnDrag=false 分支 ✅**：拖动未选中节点前清空原选择；默认 true 时
     拖拽起点选中该节点。
 12. **onSelectionDragStart/Drag/Stop 回调 ✅**：多节点拖动由 NodeDragController
@@ -146,7 +147,7 @@
 
 1. **回调/配置 props（部分完成）**：已补 connectionLineType/LineStyle、
    fitViewOptions、defaultViewport、受控 viewport/onViewportChange、translateExtent、
-   defaultEdgeOptions、nodeOrigin；剩余 deleteKeyCode/multiSelectionKeyCode 键位配置、
+   defaultEdgeOptions、nodeOrigin、deleteKeyCode/multiSelectionKeyCode；剩余
    Background gap [x,y] 元组与 bgColor。
 2. **MiniMap 可配**：nodeColor/strokeColor 回调、maskColor、zoomable、位置 prop
    （现写死右下角，对照 HmFlow.ets:257-260）。
@@ -234,7 +235,7 @@
   在切换和销毁时解绑组件回调。
 - GraphView/NodeWrapper 只负责 ArkUI 事件适配，手势状态机和 timer 生命周期可在
   本地 Hypium 测试中确定性驱动。
-- 当前共有 hm-core 199、hm-flow 18、entry 1 个 Local Test 声明（合计 218）；
+- 当前共有 hm-core 200、hm-flow 23、entry 1 个 Local Test 声明（合计 224）；
   三模块测试源码均通过 UnitTestArkTS。官方 Local Test 命令应使用
   `-p module=hm_flow`，不能带
   `@default`。当前 HarmonyOS 26.0.0 Linux Previewer 明确报告
