@@ -579,3 +579,9 @@ uv run python hmflow_device.py capture --name baseline
 ## 暂未实现（扩展位）
 
 - zoom/pan 惯性及 duration 动画
+
+## 许可证
+
+本项目以 [MIT 许可证](LICENSE) 发布，Copyright (c) 2026 fisher。
+
+移植自 [xyflow](https://github.com/xyflow/xyflow)（MIT，Copyright (c) 2019-2025 webkid GmbH），上游许可文本见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
